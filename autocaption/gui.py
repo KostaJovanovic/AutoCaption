@@ -552,9 +552,8 @@ class Api(Edits):
         return [str(d) for d in panels.install_ae()]
 
     def set_dark(self, dark):
-        """The window frame follows the app's theme; its top strip matches the top bar (--surface)."""
+        """The window frame follows the app's theme."""
         _dwm(self._hwnd, 20, 1 if dark else 0)
-        _dwm(self._hwnd, 35, 0x25211F if dark else 0xFFFFFF)     # DWMWA_CAPTION_COLOR, 0xBBGGRR
 
     # The page draws the title bar; these drive the frameless window behind it.
     def win_min(self):
@@ -563,6 +562,12 @@ class Api(Edits):
     def win_max(self):
         # Windows' own restore: WinForms' would lose the sizing frame it doesn't know about and shrink the window
         ctypes.windll.user32.ShowWindow(self._hwnd, 9 if self._maximized else 3)    # SW_RESTORE / SW_MAXIMIZE
+
+    def win_top(self):
+        """The mouse went down on the page's top edge: Windows resizes the window from there."""
+        u = ctypes.windll.user32
+        if (u.GetAsyncKeyState(1) | u.GetAsyncKeyState(2)) & 0x8000:    # after a quick click the edge would stick to the mouse
+            u.PostMessageW(self._hwnd, 0x0112, 0xF003, 0)               # WM_SYSCOMMAND, SC_SIZE from the top
 
     def close_seen(self):
         """The page got 'close' and deals with it, also when the user then keeps working."""
@@ -620,8 +625,8 @@ def _dwm(hwnd, attr, value):
 
 
 def _sizing_frame(hwnd, ending):
-    """Give the frameless window Windows' sizing frame (native resize, snapping) but only a 4 px strip of its top
-    border, in the top bar's colour (set_dark). The page can't host the top edge itself: WebView2 keeps the mouse.
+    """Give the frameless window Windows' sizing frame (native resize, snapping) but without its top border: the
+    page reaches the top, so the window buttons do too, and it has a top edge of its own to resize from (win_top).
     ending(True) is called when Windows is about to shut down or sign out, ending(False) if it didn't after all.
     Returns the callback to keep alive, and the RECT that follows the window's normal place."""
     u = ctypes.windll.user32
@@ -646,8 +651,10 @@ def _sizing_frame(hwnd, ending):
             rect = ctypes.cast(lp, ctypes.POINTER(wintypes.RECT))[0]
             top = rect.top
             r = u.CallWindowProcW(old, h, msg, wp, lp)
-            rect.top = top + u.GetDpiForWindow(h) * 4 // 96
+            rect.top = top
             return r
+        if msg == 0x0112 and wp == 0xF003:          # win_top: WebView2 still has the mouse
+            u.ReleaseCapture()
         if msg == 0x0011 or msg == 0x0016:          # WM_QUERYENDSESSION, WM_ENDSESSION (wp: it really ends)
             ending(msg == 0x0011 or bool(wp))
         if msg == 0x0005:                           # WM_SIZE

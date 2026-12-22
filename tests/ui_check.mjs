@@ -55,7 +55,7 @@ const CUT_OFF = `(() => {
       if (k.matches('button, .lbl, h2, .note') && !k.closest('.menu') && k.scrollWidth > k.clientWidth + 1) bad.push(name(k) + ' is cut off');
       if (kids.slice(i + 1).some(o => { const b = box(o); return a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1; })) bad.push(name(k) + ' overlaps'); });
   }
-  for (const b of document.querySelectorAll('.winbtns button')) if (box(b).width < 40 || box(b).right > innerWidth + 1) bad.push(name(b) + ' is not there');
+  for (const b of document.querySelectorAll('.winbtns button')) if (box(b).width < 40 || box(b).right > innerWidth + 1) bad.push(name(b) + ' is not there'); else if (box(b).top || Math.abs(box(b).width - box(b).height) > 1) bad.push(name(b) + ' is not a square from the top');
   const body = document.querySelector('.panel.open .body'); if (body && body.clientHeight < 140) bad.push('only ' + body.clientHeight + 'px for the controls');
   const side = document.querySelector('.side'); if (side.scrollWidth > side.clientWidth + 1) bad.push('the side column scrolls sideways');
   if (body && body.scrollWidth > body.clientWidth + 1) bad.push('the panel scrolls sideways');

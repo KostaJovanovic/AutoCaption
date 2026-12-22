@@ -147,14 +147,16 @@ kbd { font: 500 11.5px var(--mono); padding: 1px 5px; border: 1px solid var(--tr
 .top button, .top input, .top select, .top a { app-region: no-drag; }
 .winbtns { display: flex; align-self: stretch; margin-left: 0.4rem; }
 .winbtns button {
-  width: 46px; border: 0; background: transparent; color: var(--ink); display: grid; place-items: center; cursor: default;
+  width: calc(var(--top) - 1px); border: 0; background: transparent; color: var(--ink); display: grid; place-items: center; cursor: default;
 }
 .winbtns button:hover { background: var(--hover); }
 .winbtns button:active { background: var(--line-strong); }
 .winbtns #w-close:hover { background: #C42B1C; color: #fff; }
 .winbtns #w-close:active { background: #B22A1B; color: #fff; }
 .winbtns svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1; }
-#w-max .two, .maxed #w-max .one { display: none; }
+/* resizes the window from the top; it stops at the buttons, which reach the top */
+#w-top { position: fixed; inset: 0 calc(3 * (var(--top) - 1px)) auto 0; height: 4px; cursor: ns-resize; app-region: no-drag; }
+#w-max .two, .maxed #w-max .one, .maxed #w-top { display: none; }
 .maxed #w-max .two { display: inline; }
 /* Start */
 .start { flex: 1; overflow: auto; display: grid; justify-items: center; align-content: start; padding: 9vh 1.5rem 4rem; gap: 2rem; }

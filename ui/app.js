@@ -1081,6 +1081,7 @@ window.AC = {
 };
 
 /* ---------- Window controls (the top bar is the title bar) ---------- */
+$('#w-top').addEventListener('pointerdown', e => { if (!e.button) call('win_top'); });
 $('#w-min').addEventListener('click', () => call('win_min'));
 $('#w-max').addEventListener('click', () => call('win_max'));
 $('#w-close').addEventListener('click', closeWindow);
