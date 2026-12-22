@@ -26,7 +26,8 @@ Everything runs on the system Python (3.12 or newer, here `py -3.14`) from the a
   While working on `ui/`, run only the one that covers the change. At the end run all three at the same time, with the unit
   tests (each has its own browser, port and folder), and look at the screenshots in `cache/headless/new`.
   `node tests/ui_long.mjs` times the page with 3,000 Lines: run that one alone.
-- Website test: `node tests/ui_web.mjs` (needs the internet: it loads Pyodide from its CDN). Run it with the page tests.
+- Website test: `node tests/ui_web.mjs` (needs the internet: it loads Pyodide from its CDN), and `node tests/listen.mjs` for how it
+  cuts the sound. Run them with the page tests.
 - Setup exe: `py -3.14 installer/build.py` makes `dist/AutoCaption-Setup.exe` from the last commit, so commit first.
   `py -3.14 tests/setup_window.py` tests its window off screen, with a stand-in for `setup.cmd`.
 - CLI: `py -3.14 -m autocaption <command>`, or `AutoCaption.cmd <command>` (see `--help`). `AutoCaption.cmd` with no
@@ -99,13 +100,15 @@ CUDA 12. Nothing else there has a version limit.
 - The window is frameless with a custom title bar (`_sizing_frame` subclasses its window procedure through ctypes) and
   runs WebView2 with `--disable-gpu`, so the card stays free for the models.
 
-**The website (`web/`)** is the same page (`ui/`), for correcting a finished Transcript in a browser. Cloudflare
+**The website (`web/`)** is the same page (`ui/`), for correcting a Transcript in a browser, or making a simple one. Cloudflare
 takes it from the GitHub repo after each push (`wrangler.jsonc`), with no build step. Only the files that `.assetsignore` lets
 through go online, so a new file the website loads must be added there. `web.js` stands in for pywebview's bridge, `python.js`
 runs Pyodide in a worker and keeps the changes in IndexedDB, and `bridge.py` runs the real `transcript.py`, `captions.py`,
 `export.py` and `view.py` with a stand-in for `config`: those four may import only what a browser's Python has.
 `web/index.html` replaces exact strings of `ui/index.html` (its `app.css`, `bars.js` and `app.js` tags), and `app.js` knows
-the website by `WEB`. A new Pyodide version needs new hashes in `python.js`.
+the website by `WEB`. A new Pyodide version needs new hashes in `python.js`. `listen.js` runs Whisper with Transformers.js on
+WebGPU, in a worker that ends with the job: it cuts the sound in pauses and listens again where loud sound got no words. A new
+Transformers.js needs new hashes there, with the onnxruntime version it asks for. The page tests replace it with a stand-in.
 
 **The setup exe (`installer/Setup.cs`)** only unpacks the app and runs its `setup.cmd --yes` hidden. All setup logic is in
 `setup.py`, and with `--yes` nothing in it may wait for an answer.

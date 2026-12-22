@@ -198,7 +198,7 @@ function renderLines() {
     parts.forEach((p, i) => { if (p !== d.parts[i]) redrawPart(l, d, i, p); });
   }
   insert();
-  if (!ls.length && S.file && S.phase === 'idle') linesEl.innerHTML = `<p class="empty">${WEB ? 'No Lines left. Ctrl+Z brings them back.' : 'No transcript yet. Press Transcribe.'}</p>`;
+  if (!ls.length && S.file && S.phase === 'idle') linesEl.innerHTML = `<p class="empty">${WEB && S.view ? 'No Lines left. Ctrl+Z brings them back.' : 'No transcript yet. Press Transcribe.'}</p>`;
   linesEl.classList.toggle('waiting', S.phase === 'tr');
   update(true);
   renderMarked();

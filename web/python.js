@@ -39,6 +39,7 @@ const python = load();
 python.then(() => postMessage({ ready: true }), e => { console.error(e); postMessage({ failed: true }); });
 
 /* ---------- The changes, kept in the browser under the hash of the file they were made to ---------- */
+// (a Transcript made here has no such file: under the name, size and time of its video)
 // {json: the changed Transcript, saved: it was downloaded like that}
 // shortcut: they stay there until undone or the browser's data is cleared; add a limit if that ever takes too much room
 const answer = request => new Promise((ok, no) => { request.onsuccess = () => ok(request.result); request.onerror = () => no(request.error); });
@@ -47,7 +48,7 @@ const store = new Promise(ok => {
   r.onupgradeneeded = () => r.result.createObjectStore('changes');
   ok(answer(r));
 });
-store.catch(() => { });         // private windows may have none: editing works without
+let keeps = false; store.then(() => { keeps = true; }, () => { });         // private windows may have none: editing works without
 const changes = async (mode, act) => answer(act((await store).transaction('changes', mode).objectStore('changes')));
 
 let key, original, downloaded, last;       // of the open file: its hash, and the Transcript as it was, as downloaded, as kept
@@ -80,12 +81,26 @@ async function open(file) {
   return r;
 }
 
+async function blank(file) {
+  const py = await python, r = py.call('blank', file.name);
+  original = downloaded = last = undefined;
+  await writing;
+  key = [file.name, file.size, file.lastModified].join('|');
+  try {
+    const kept = await changes('readonly', s => s.get(key));
+    r.view = kept ? py.call('bring_back', kept.json) : null;
+    if (r.view) { r.made = true; last = py.now(); if (kept.saved) downloaded = last; }
+  } catch { }
+  return r;
+}
+
 let turn = Promise.resolve();         // one call after the other, also when one has to wait
 onmessage = ({ data: { id, name, args } }) => {
   turn = turn.then(async () => {
     const out = { id };
     try {
       if (name === 'open') out.ok = await open(...args);
+      else if (name === 'blank') out.ok = await blank(...args);
       else {
         const py = await python;
         out.ok = py.call(name, ...args);
@@ -94,7 +109,7 @@ onmessage = ({ data: { id, name, args } }) => {
         if (now !== last || save) { last = now; keep(); }
       }
     } catch (e) { out.err = e.message; }
-    out.dirty = last !== downloaded;
+    out.dirty = last !== downloaded; out.keeps = keeps;
     postMessage(out);
   });
 };

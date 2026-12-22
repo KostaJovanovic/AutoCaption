@@ -11,6 +11,7 @@ from autocaption import export as E
 
 ff("-f", "lavfi", "-i", "testsrc2=s=640x360:r=25:d=60", "-f", "lavfi", "-i", "sine=f=220:d=60", "-pix_fmt", "yuv420p", "-c:v", "libx264",
    "-preset", "ultrafast", str(DIR / "talk.mp4"))
+(DIR / "fresh.mp4").write_bytes((DIR / "talk.mp4").read_bytes())
 ff("-i", str(DIR / "talk.mp4"), "-t", "3", "-c:v", "prores_ks", "-c:a", "aac", str(DIR / "talk.mov"))
 ff("-i", str(DIR / "talk.mp4"), "-t", "3", "-c:v", "mpeg4", "-c:a", "mp3", str(DIR / "talk.avi"))
 ff("-i", str(DIR / "talk.mp4"), "-vn", "-b:a", "24k", str(DIR / "talk.m4a"))
@@ -41,7 +42,12 @@ class Control:
         (CHECK / "talk.autocaption.json").write_bytes(text.encode())
         return T._read(CHECK / "talk.autocaption.json") == T.load(CHECK / "talk.mp4")
 
-    def edited(self, steps):                # the same edits, by the app's Python
+    def made(self, text):                   # a Transcript made on the website, as the app opens it
+        (CHECK / "fresh.autocaption.json").write_bytes(text.encode())
+        t = T.load(CHECK / "fresh.mp4")
+        return [t["media"], t["language"], round(t["duration"]), [T.text(line) for line in t["lines"]]]
+
+    def edited(self, steps):               # the same edits, by the app's Python
         t = T.load(DIR / "talk.mp4")
         for name, *a in steps:
             getattr(T, name)(t, *a)
@@ -90,8 +96,12 @@ server.serve_forever()
 // counts the calls to Python that have no answer yet, for quiet()
 const COUNT = `
   window.busy = 0;
+  // in the place of listen.js and its model, which need a graphics card: the test says what was heard
+  Object.defineProperty(navigator, 'gpu', { configurable: true, value: { requestAdapter: async () => window.noGpu ? null : { info: {} } } });
   window.Worker = class extends Worker {
-    constructor(...a) { super(...a); this.addEventListener('message', e => { if (e.data.id) busy--; }); }
+    constructor(...a) {
+      if (a[0] === 'listen.js') return window.listener = { got: null, ended: false, postMessage(m) { this.got = [m.sound.length, m.language]; }, terminate() { this.ended = true; } };
+      super(...a); this.addEventListener('message', e => { if (e.data.id) busy--; }); }
     postMessage(m) { busy++; super.postMessage(m); }
   };`;
 const LOADED = `document.querySelector('#web-note')?.textContent === '' && !!S.init`;
@@ -142,7 +152,7 @@ try {
   await wait(`S.file && !opening`); console.log(`      first load, nothing cached, until the Transcript is open: ${Date.now() - t0} ms`);
   await until('player.readyState >= 2 && player.videoWidth === 640');
   ok('both dropped together: the Lines and the video', [await texts(), await js(`document.querySelector('#web-add').hidden`)], [original.lines.map(l => l.words.map(w => w.w).join(' ')), true]);
-  ok('what only the app has is gone', await js(`['#b-transcribe', '#b-tidy', '#b-ae', '#b-settings', '.winbtns'].filter(s => document.querySelector(s).checkVisibility())`), []);
+  ok('what only the app has is gone', await js(`['#b-tidy', '#b-ae', '#b-settings', '.winbtns'].filter(s => document.querySelector(s).checkVisibility())`), []);
   ok('the app can be downloaded', await js(`(a => [a.checkVisibility(), a.target, a.href])(document.querySelector('#b-app'))`), [true, '_blank', 'https://github.com/KostaJovanovic/AutoCaption/releases/latest/download/AutoCaption-Setup.exe']);
   ok('nothing asked, no error', [await toasts(), await js('S.view.undo')], [[], false]);
   await shot('web-editor');
@@ -203,9 +213,9 @@ try {
   ok('the button takes the video', await js(`[player.videoWidth, document.querySelector('#web-add').hidden, document.querySelector('#video').checkVisibility()]`), [640, true, true]);
   await caretIn('L1'); await type(' More.'); await sleep(100);
   await ed.go(); await wait(LOADED); ok('typed since the download: the browser asks', ed.asked(), 1);
-  await drop('talk.mp4'); await until(`document.querySelector('#web-note').textContent !== ''`);
-  ok('a video alone: says what is missing', await note(), 'talk.mp4 is here. Its transcript is missing: the file that ends in .autocaption.json.'); await shot('web-video-only');
-  ed.picks(TALK); await key('o', 'c'); await opened(TALK); await until('player.readyState >= 2');
+  await drop('talk.mp4'); await until(`document.querySelector('#p-tr.open')`); await sleep(350); await shot('web-video-only');
+  ok('a video alone can be transcribed', await js(`[S.file.name, S.view, document.activeElement.id, [...document.querySelectorAll('#p-tr .f, #p-tr summary, #p-tr footer label')].filter(e => e.checkVisibility()).map(e => e.querySelector('label').textContent)]`), ['talk.mp4', null, 'tr-lang', ['Language']]);
+  await key('Escape'); ed.picks(TALK); await key('o', 'c'); await opened(TALK); await until('player.readyState >= 2');
   ok('then the Transcript, with what was typed last', [(await texts())[0].endsWith(' More.'), await js('player.videoWidth')], [true, 640]);
   const mine = join(media, TALK); writeFileSync(join(media, 'talk.autocaption (1).json'), file);
   await clearToasts(); await drop('talk.autocaption (1).json'); await until(`S.view && lineText(lines()[0]).endsWith('paid for it.')`); await quiet();
@@ -231,6 +241,30 @@ try {
   await drop('talk.aac'); await until(`S.file.path.json && document.querySelector('#web-note').textContent === '' && Math.abs(S.dur - 60) < .1 && player.readyState >= 2`);
   ok('an .aac, which has no length of its own, gets its real one', await js(`[Math.round(player.duration), document.querySelector('#clock').textContent.slice(-5)]`), [60, '01:00']);
   await drop('talk.mp4'); await until('player === video && player.readyState >= 2');
+
+  // ---- transcribing
+  const start = async () => { if (!await js(`!!document.querySelector('#p-tr.open')`)) await click('#b-transcribe'); await until(`document.querySelector('#p-tr.open')`); await sleep(350); await click('#tr-start'); };
+  const says = d => js(`listener.onmessage({ data: ${JSON.stringify(d)} })`), idle = () => until(`S.phase === 'idle'`);
+  await clearToasts(); await drop('fresh.mp4'); await until(`S.file.name === 'fresh.mp4' && document.querySelector('#p-tr.open')`);
+  ok('a video with another name is a new file', await js('[S.view, player.videoWidth >= 0]'), [null, true]);
+  await js('window.noGpu = true'); await start(); await until('document.querySelector(".toast")'); await idle();
+  ok('without a graphics card', await toasts(), ['Transcribing needs a graphics card that this browser can use (WebGPU). Try Chrome or Edge on a PC, or download the full app.']);
+  await js('window.noGpu = false'); await clearToasts(); await start(); await until('window.listener?.got');
+  ok('the whole sound of the video, 16,000 a second', await js('[Math.round(listener.got[0] / 16000), listener.got[1]]'), [60, 'auto']);
+  await says({ stage: 'Loading the speech model' }); await says({ download: 43 }); ok('it says what it waits for', await js(`document.querySelector('#plbl').textContent`), 'Loading the speech model, 43%');
+  await says({ stage: 'Listening' }); await says({ words: [['Добар', 1, 1.4, null], ['дан.', 1.5, 2, null]], done: .5 }); await shot('web-transcribing');
+  ok('the words show while it listens', [await texts(), await disabled('#b-save')], [['Добар дан.'], true]);
+  await click('#pcancel'); await idle(); ok('Stop', [await js('[listener.ended, S.view, document.querySelector("#progress").hidden]'), await toasts()], [[true, null, true], ['Stopped. Nothing was changed.']]);
+  await clearToasts(); await start(); await until('!listener.ended && listener.got'); await says({ language: null }); await idle(); ok('nothing was said', await toasts(), ['No speech was heard in this file.']);
+  await clearToasts(); await start(); await until('!listener.ended && listener.got');
+  await says({ words: [['Добар', 1, 1.4, null], ['дан.', 1.5, 2, null]], done: .3 }); await says({ words: [['Kako', 3, 3.4, null], ['ste', 3.5, 4, null], ['danas?', 4.1, 5, null]], done: 1 }); await says({ language: 'sr' }); await idle();
+  ok('the Transcript, in one alphabet', [await texts(), await js('S.view.speakers.map(p => p.name)'), await disabled('#b-save')], [['Dobar dan.', 'Kako ste danas?'], ['Speaker 1'], false]);
+  await caretIn('L1'); await type(' Ispravka.'); await caretIn('L2'); await rest(); await shot('web-transcribed');
+  await ed.go(); await wait(LOADED); await drop('fresh.mp4'); await until('S.view'); await quiet();
+  ok('it comes back with its video', [await texts(), await toasts(), await js(`!!document.querySelector('#p-tr.open')`)], [['Dobar dan. Ispravka.', 'Kako ste danas?'], ['The transcript you made here is back.'], false]);
+  await clearToasts(); await key('s', 'c'); ok('the app reads it', await python('made', await ed.downloaded('fresh.autocaption.json')), ['fresh.mp4', 'sr', 60, ['Dobar dan. Ispravka.', 'Kako ste danas?']]);
+  await start(); await until('window.listener?.got'); await says({ words: [['Drugo.', 1, 2, null]], done: 1 }); await says({ language: 'sr' }); await idle(); const second = await texts(); await key('z', 'c'); await rest();
+  ok('transcribed again, and Ctrl+Z', [second, (await texts()).length], [['Drugo.'], 2]);
 
   // ---- without the browser's storage
   await python('break_storage', true); await ed.go(); await wait(LOADED);

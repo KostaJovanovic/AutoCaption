@@ -6,6 +6,7 @@ import json
 import re
 import sys
 from contextlib import nullcontext
+from datetime import datetime
 from pathlib import Path
 from types import ModuleType
 
@@ -112,6 +113,30 @@ class Api(Edits):
         return {"stem": stem, "ext": self._media.suffix.lower(), "media": video, "view": self._view(),
                 "duration": length if type(length) in (int, float) else T.end(t["lines"][-1]) if t["lines"] else 0}
 
+    def blank(self, name):
+        """A video or audio file without a Transcript, to transcribe here."""
+        self._media = FILES / Path(name).name
+        self._t = self._json = None
+        self._undo, self._redo = [], []
+        return {"stem": self._media.stem, "ext": self._media.suffix.lower(), "media": name, "view": None, "duration": 0}
+
+    def _put(self, t):
+        """Another Transcript in the place of this one, which Ctrl+Z brings back; or the first one."""
+        if self._t:
+            return self._edit(lambda now: (now.clear(), now.update(t)))
+        self._t, self._json = t, json.dumps(t)
+        return self._view()
+
+    def heard(self, words, language, duration):
+        """The Transcript of what listen.js heard. It doesn't tell speakers apart."""
+        lines, ids = T.build_lines(words, [0] * len(words))
+        t = T.new(self._media, lines, ids, {
+            "transcribed": datetime.now().isoformat(), "duration": duration, "language": language,
+            "model": "whisper-large-v3-turbo (website)", "options": {}, "style": settings["style"]})
+        if language == "sr":            # each piece can come in the other alphabet
+            T.to_script(t, T.script_of(t))
+        return self._put(t)
+
     def bring_back(self, kept):
         """The changes made to this file earlier, as one step after it. Returns the new view, or None when they can't be
         read. (They went into the browser's storage from here, but are checked like any file.)"""
@@ -121,7 +146,7 @@ class Api(Edits):
             t = T.load(self._media)
         except Problem:
             return None
-        return self._edit(lambda now: (now.clear(), now.update(t)))
+        return self._put(t)
 
     def undo(self):
         return self._step(self._undo, self._redo)
