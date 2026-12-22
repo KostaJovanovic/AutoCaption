@@ -75,6 +75,13 @@ Every change is saved at once, and **Ctrl+Z** takes it back. **Ctrl+F** finds an
 cursor and **Backspace** at the start merges it with the one above. **Ctrl+Space** plays and pauses. The other keys show when
 the mouse rests on a button. If you transcribe a file again, the Transcribe panel can bring the earlier transcript back.
 
+### Let someone else correct a transcript
+
+They don't need the app. Send them `video.autocaption.json`, the video and this link:
+<https://kostajovanovic.github.io/AutoCaption/web/>. They drop both files on the page, correct the text and send back the file
+that **Download transcript** gives them. Nothing is uploaded: the files stay in their browser. Put that file over the old one next
+to the video and open the video in AutoCaption; the captions for After Effects follow.
+
 ## After Effects
 
 1. In AutoCaption: Settings → **Add panel to After Effects** (**Update panel** when an older one is there), or `.\AutoCaption.cmd panel install`. Windows asks for admin
