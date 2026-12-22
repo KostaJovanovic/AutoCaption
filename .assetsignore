@@ -1,5 +1,6 @@
 # What goes online with the website: nothing but this
 *
+!/index.html
 !/web/
 !/web/*
 !/ui/
