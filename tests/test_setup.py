@@ -37,6 +37,7 @@ class Fresh(unittest.TestCase):
         self.patch(setup, "APP", self.dir)
         self.patch(setup, "fresh_path", lambda: None)
         self.patch(shutil, "which", lambda name: None)
+        self.patch(setup.doctor, "webview2", lambda: None)
         self.patch(setup.importlib.util, "find_spec", lambda name: None)
         self.patch(subprocess, "run", self.program)
 
@@ -61,7 +62,7 @@ class Fresh(unittest.TestCase):
 
     def test_dry_run_shows_everything_and_changes_nothing(self):
         out = self.main("--dry-run")
-        for part in ("pip install --user pywebview", "Gyan.FFmpeg", "py -3.12 -m venv", "audio-separator", "whl/cu130",
+        for part in ("pip install --user pywebview", "Microsoft.EdgeWebView2Runtime", "Gyan.FFmpeg", "py -3.12 -m venv", "audio-separator", "whl/cu130",
                      "install pyannote.audio av", "Systran/faster-whisper-large-v3 config.json model.bin",
                      "speaker-diarization-community-1", "gemma-4-12B-it-qat-UD-Q4_K_XL.gguf", "Kim_Vocal_2.onnx",
                      "win-cuda-13", "AutoCaption.lnk", "autocaption doctor"):
@@ -150,8 +151,8 @@ class Fresh(unittest.TestCase):
             with contextlib.redirect_stdout(out):
                 s.check()
             self.assertEqual(s.open, want)
-            checks.append(dict(name="WebView2", ok=False, needed=True, text="Not installed."))
-        self.assertIn("  Not done: WebView2: Not installed.\n", out.getvalue())
+            checks.append(dict(name="Settings folder", ok=False, needed=True, text="Can't be written to."))
+        self.assertIn("  Not done: Settings folder: Can't be written to.\n", out.getvalue())
 
     def test_exe_knows_the_steps(self):
         """installer/Setup.cs finds the step by its title: those of the items(), then its own LastSteps."""
@@ -190,7 +191,7 @@ class Fresh(unittest.TestCase):
         self.patch(builtins, "input", lambda q: "" if "Folder" in q else "n")
         first = self.main().split("\n\npywebview\n")[0]
         self.assertIn("  FFmpeg, 115 MB: reads and writes video\n", first)
-        self.assertIn("Together 15.0 GB to download.\nAlready there: Python", first)
+        self.assertIn("Together 15.3 GB to download.\nAlready there: Python", first)
 
     def test_second_run_skips_what_is_there(self):
         for f in [*(f"whisper-large-v3/{n}" for n in setup.WHISPER_FILES), "some-model.gguf",
@@ -201,6 +202,7 @@ class Fresh(unittest.TestCase):
             (self.models / f).touch()
         self.patch(shutil, "which", lambda name: name)
         self.patch(setup.importlib.util, "find_spec", lambda name: name)
+        self.patch(setup.doctor, "webview2", lambda: "150.0")
         self.main("--yes")
         self.assertEqual([c.split()[0] for c in self.ran if "doctor" not in c], ["powershell"])
         (self.models / "whisper-large-v3" / "vocabulary.json").unlink()     # a download that was stopped

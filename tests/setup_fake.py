@@ -62,7 +62,7 @@ for i in items[1:]:
         still.append(i["title"])
 step("Shortcut")
 if how == "fail":
-    step("Check", "  Not done: WebView2: Not installed. Run: winget install Microsoft.EdgeWebView2Runtime")
+    step("Check", "  Not done: Settings folder: Can't be written to. Give your Windows user the right to change it.")
     still.append("Check")
 else:
     step("Check", "  ok")

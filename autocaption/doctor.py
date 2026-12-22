@@ -35,7 +35,8 @@ def _first_line(*args):
     return p.stdout.splitlines()[0] if p.returncode == 0 and p.stdout.strip() else None
 
 
-def _webview2():
+def webview2():
+    """The installed version, or None."""
     for root, key in ((winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node" "\\" + WEBVIEW2),
                       (winreg.HKEY_LOCAL_MACHINE, "SOFTWARE\\" + WEBVIEW2), (winreg.HKEY_CURRENT_USER, "Software\\" + WEBVIEW2)):
         try:
@@ -77,8 +78,8 @@ def checks(s):
     except importlib.metadata.PackageNotFoundError:
         version = None
     add("pywebview", version, version, "Not installed for this Python. Start AutoCaption.cmd: it offers to install it.")
-    version = _webview2()
-    add("WebView2", version, version, "Not installed. Run: winget install Microsoft.EdgeWebView2Runtime")
+    version = webview2()
+    add("WebView2", version, version, "Not installed. Run setup again to install it.")
     for key, label in (("ffmpeg", "FFmpeg"), ("ffprobe", "ffprobe")):
         line = _first_line(s[key], "-version")
         add(label, line, (line or "").split(" Copyright")[0],

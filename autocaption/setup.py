@@ -23,7 +23,7 @@ import winreg
 import zipfile
 from pathlib import Path
 
-from . import config
+from . import config, doctor
 from .config import APP, NO_WINDOW, Problem
 
 DRIVER = 580            # the oldest NVIDIA driver that runs CUDA 13; the last one for cards older than the GTX 16 series
@@ -44,7 +44,7 @@ LLAMA_RELEASES = "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_p
 ONNX = "onnxruntime-gpu[cuda,cudnn]<1.27"
 
 # the step that brings what a check of doctor.py looks at
-DOCTOR = {"pywebview": "pywebview", "FFmpeg": "ffmpeg", "ffprobe": "ffmpeg", "Whisper Python": "speech-programs",
+DOCTOR = {"pywebview": "pywebview", "WebView2": "webview2", "FFmpeg": "ffmpeg", "ffprobe": "ffmpeg", "Whisper Python": "speech-programs",
           "Speaker Python": "speaker-programs", "Speech models": "speech", "Speaker model": "speaker"}
 
 WHISPER_CHECK = ("from importlib.metadata import version as v; "
@@ -74,7 +74,8 @@ def items(card=None):
         out.append({"key": key, "title": title, "size": size, "why": why, "needs": needs, "must": must,
                     "most": varies and not card})
     add("python", "Python", 0.033, "runs the app", must=True)
-    add("pywebview", "pywebview", 0.001, "shows the window", must=True)
+    add("pywebview", "pywebview", 0.001, "opens the window", must=True)
+    add("webview2", "WebView2 (Microsoft Edge)", 0.295, "shows what is in the window", must=True)
     add("ffmpeg", "FFmpeg", 0.115, "reads and writes video")
     add("speech-programs", "Speech programs (faster-whisper)", 2.2, "run the speech model")
     add("speaker-programs", "Speaker programs (pyannote.audio)", 2.1 if cuda == 13 else 2.7, "run the speaker model",
@@ -182,6 +183,7 @@ class Setup:
         return bool({
             "python": lambda: True,         # it runs this
             "pywebview": lambda: importlib.util.find_spec("webview"),
+            "webview2": doctor.webview2,
             "ffmpeg": lambda: shutil.which(s["ffmpeg"]) and shutil.which(s["ffprobe"]),
             "speech-programs": lambda: passes(config.runtime(s, "whisper_python"), WHISPER_CHECK),
             "speaker-programs": lambda: passes(config.runtime(s, "diarize_python"), SPEAKER_CHECK),
@@ -372,12 +374,12 @@ class Setup:
 
     def check(self):
         print("\nCheck")
-        doctor = [sys.executable, "-m", "autocaption", "doctor"]
+        cmd = [sys.executable, "-m", "autocaption", "doctor"]
         try:
-            self.run(*doctor)
+            self.run(*cmd)
         except Problem as e:
             try:
-                found = json.loads(subprocess.run([*doctor, "--json"], cwd=APP, capture_output=True, encoding="utf-8",
+                found = json.loads(subprocess.run([*cmd, "--json"], cwd=APP, capture_output=True, encoding="utf-8",
                                                   creationflags=NO_WINDOW).stdout)["checks"]
                 # not what is known to be missing: left out, or open already
                 wrong = [f"{c['name']}: {c['text']}" for c in found if c["needed"] and not c["ok"]
@@ -396,6 +398,8 @@ class Setup:
 
         self.item("pywebview", "Installs it for this Python.",
                   lambda: self.run(sys.executable, "-m", "pip", "install", "--user", "pywebview"))
+        self.item("webview2", "Microsoft's runtime for showing web pages in programs; most PCs have it. Installs it with winget.",
+                  lambda: self.winget("Microsoft.EdgeWebView2Runtime", "https://developer.microsoft.com/microsoft-edge/webview2"))
         self.item("ffmpeg", "Installs Gyan's Windows build with winget.", lambda: self.winget(
             "Gyan.FFmpeg.Essentials", "https://www.gyan.dev/ffmpeg/builds (and add its bin folder to PATH)"))
         self.models_folder()

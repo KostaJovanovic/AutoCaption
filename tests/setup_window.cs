@@ -123,7 +123,7 @@ namespace AutoCaption
                 .Where(f => !f.EndsWith(".pyc")).Select(f => f + File.GetLastWriteTimeUtc(f).Ticks));
             string before = files(), said = Said(folder, "--check");
             results.WriteLine(said);
-            Check(said.Split('\n').Count(l => l.StartsWith("{\"key\": ")) == 10 && said.StartsWith("{\"models\": "), "setup.cmd --check");
+            Check(said.Split('\n').Count(l => l.StartsWith("{\"key\": ")) == 11 && said.StartsWith("{\"models\": "), "setup.cmd --check");
             said = Said(folder, "--dry-run --only=ffmpeg,denoise");
             Check(said.Contains("nothing was changed") && said.Contains(folder) && said.Contains("\nDenoise model")
                   && !said.Contains("\nSpeech model"), "setup.cmd --dry-run: " + said);
@@ -181,11 +181,11 @@ namespace AutoCaption
 
             var w = Listed(folder, "ready", "python");
             all = Ticked(w);
-            Check(all == "pywebview,ffmpeg,speech-programs,speaker-programs,speech,speaker,text,denoise,llama", "all missing: " + all);
-            Check(w.Already.Text == "Already there: Python." && w.Total.Text.StartsWith("15.0 GB to download, 250 GB free on"), w.Total.Text);
+            Check(all == "pywebview,webview2,ffmpeg,speech-programs,speaker-programs,speech,speaker,text,denoise,llama", "all missing: " + all);
+            Check(w.Already.Text == "Already there: Python." && w.Total.Text.StartsWith("15.3 GB to download, 250 GB free on"), w.Total.Text);
             Check(w.Token.Visible && w.ListMessage.Text == "", "the token");
             Func<string, Tick> tick = key => w.Ticks.First(t => t.Item.key == key);
-            Check(!tick("pywebview").Enabled && tick("ffmpeg").Enabled, "what can't be left out");
+            Check(!tick("pywebview").Enabled && !tick("webview2").Enabled && tick("ffmpeg").Enabled, "what can't be left out");
             Picture(w.ListPage, "2 list all");
             SendMessage(w.Handle, 0x127, (IntPtr)0x10002, IntPtr.Zero);     // as after a Tab: the focus ring shows
             tick("ffmpeg").Focus();
@@ -197,18 +197,18 @@ namespace AutoCaption
             Check(Ticked(w) == all.Replace("speaker-programs,", "").Replace("speaker,", "") && !w.Token.Visible && w.ListMessage.Text == "",
                   "without the speaker model: " + Ticked(w));
             tick("speech-programs").Checked = false;
-            Check(Ticked(w) == "pywebview,ffmpeg", "without the speech programs: " + Ticked(w));
+            Check(Ticked(w) == "pywebview,webview2,ffmpeg", "without the speech programs: " + Ticked(w));
             Picture(w.ListPage, "2 list unticked");
             tick("llama").Checked = true;
-            Check(Ticked(w) == "pywebview,ffmpeg,speech-programs,text,llama" && w.Total.Text.StartsWith("9.7 GB"), "with llama.cpp: " + Ticked(w));
+            Check(Ticked(w) == "pywebview,webview2,ffmpeg,speech-programs,text,llama" && w.Total.Text.StartsWith("10.0 GB"), "with llama.cpp: " + Ticked(w));
             w.Download();
             Wait(() => w.Running == null, "the chosen ones");
-            Check(w.Log.Box.Text.Contains("--only=pywebview,ffmpeg,speech-programs,text,llama'], token ''"), w.Log.Box.Text);
+            Check(w.Log.Box.Text.Contains("--only=pywebview,webview2,ffmpeg,speech-programs,text,llama'], token ''"), w.Log.Box.Text);
             Check(w.Title.Text == "AutoCaption is ready" && w.About.Text.Contains("Left out: Speaker programs (pyannote.audio), Speech model"), w.About.Text);
             Picture(w.Page2, "4 ready left out");
             w.Close();
 
-            w = Listed(folder, "ready", "python,pywebview,ffmpeg,speech-programs,speech,text,llama");
+            w = Listed(folder, "ready", "python,pywebview,webview2,ffmpeg,speech-programs,speech,text,llama");
             Check(Ticked(w) == "speaker-programs,speaker,denoise", "some missing: " + Ticked(w));
             Picture(w.ListPage, "2 list some");
             w.back.PerformClick();
@@ -216,12 +216,12 @@ namespace AutoCaption
             w.Close();
 
             w = Listed(folder, "no python", "");
-            Check(Ticked(w) == "python," + all && w.Total.Text.StartsWith("Up to 23.2 GB") && !tick("python").Enabled, "no Python: " + w.Total.Text);
+            Check(Ticked(w) == "python," + all && w.Total.Text.StartsWith("Up to 23.5 GB") && !tick("python").Enabled, "no Python: " + w.Total.Text);
             Picture(w.ListPage, "2 list no python");
             w.Close();
 
             SetupWindow.Free = f => 9;
-            w = Listed(folder, "ready", "python,pywebview,ffmpeg");
+            w = Listed(folder, "ready", "python,pywebview,webview2,ffmpeg");
             Check(w.ListMessage.Text.StartsWith("Not enough space"), "not enough space");
             Picture(w.ListPage, "2 list no space");
             w.Close();
@@ -268,7 +268,7 @@ namespace AutoCaption
             w.Token.Box.Text = "hf_secret";
             w.Download();
             Wait(() => w.Log.Box.Text.Contains("model.bin: 4"), "progress");
-            Check(w.Title.Text == "Speech model (Whisper large-v3)" && w.About.Text.StartsWith("Step 6 of 12, 0:0"), "the step: " + w.About.Text);
+            Check(w.Title.Text == "Speech model (Whisper large-v3)" && w.About.Text.StartsWith("Step 7 of 13, 0:0"), "the step: " + w.About.Text);
             Picture(w.Page2, "3 running");
             Wait(() => w.Running == null, "the end");
             string log = w.Log.Box.Text;
@@ -288,7 +288,7 @@ namespace AutoCaption
             w.Download();
             Wait(() => w.Running == null, "the failure");
             Check(w.Title.Text == "Not finished yet" && w.About.Text.Contains("FFmpeg: winget, which")
-                  && w.About.Text.Contains("Check: WebView2") && w.Main.Text == "Try again", "what is open: " + w.About.Text);
+                  && w.About.Text.Contains("Check: Settings folder") && w.Main.Text == "Try again", "what is open: " + w.About.Text);
             Picture(w.Page2, "4 failed");
             Environment.SetEnvironmentVariable("FAKE", "speakers");
             w.Main.PerformClick();
