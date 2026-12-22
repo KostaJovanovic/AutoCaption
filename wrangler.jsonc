@@ -2,7 +2,7 @@
 // .assetsignore names the few files that go online; _redirects sends / to /web/.
 {
   "name": "autocaption",
-  "compatibility_date": "2026-12-01",
+  "compatibility_date": "2026-06-01",
   "assets": { "directory": "." },
   "routes": [{ "pattern": "autocaption.valjdakosta.com", "custom_domain": true }]
 }
