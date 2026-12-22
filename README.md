@@ -23,20 +23,35 @@ It runs on your own PC. Your videos and transcripts aren't sent anywhere.
 
 ## Setup
 
+1. Download `AutoCaption-Setup.exe` from the [Releases page](../../releases) and run it. It isn't signed, so Windows warns
+   about it: click **More info**, then **Run anyway**.
+2. Pick a folder and press **Install**. It downloads about 8 GB, plus a text model of 3 to 14 GB. Python's own installer may
+   ask for admin rights.
+
+Stopped it, or did something fail? Run it again with the same folder: it skips what is already there. A newer
+`AutoCaption-Setup.exe` updates the app the same way.
+
+Telling the speakers apart needs a free Hugging Face account. Agree to the terms on
+[the model's page](https://huggingface.co/pyannote/speaker-diarization-community-1), then make a
+[token](https://huggingface.co/settings/tokens) of the kind Read. Setup uses the token for that one download and doesn't
+save it. You can also leave it out and add it later by running Setup again.
+
+### Without the exe
+
+This way you see each step and say yes or no to it.
+
 1. Download this repository (Code → Download ZIP). Right-click the ZIP, choose Properties, tick **Unblock** and press OK, so
    Windows doesn't ask about each file later. Then unpack it into a folder you can write to, not Program Files.
 2. Double-click `setup.cmd`.
 
 It looks for Python (and offers to install it), then goes through what the app needs: pywebview, FFmpeg, the models folder,
-the Python environments for Whisper and for the speakers, the models, llama.cpp and a shortcut. Before each step it says
-what it does and how much it downloads (about 8 GB in all, plus the text model of 3 to 14 GB), and asks. Stopped or
-skipped something? Run it again: it skips what is already there. `.\setup.cmd --dry-run` in a terminal shows every command
-and changes nothing.
+the Python environments for Whisper and for the speakers, the models, llama.cpp and a shortcut. `.\setup.cmd --dry-run` in a
+terminal shows every command and changes nothing.
 
-The speaker model needs a free Hugging Face account. Agree to the terms on
-[the model's page](https://huggingface.co/pyannote/speaker-diarization-community-1), then make a
-[token](https://huggingface.co/settings/tokens) of the kind Read. Setup asks for the token, uses it for that one download
-and doesn't save it.
+To build the exe yourself: `py -3.14 installer/build.py` in a copy made with git. It uses the compiler that comes with
+Windows.
+
+### Afterwards
 
 To check the result later: `.\AutoCaption.cmd doctor`.
 
@@ -108,8 +123,9 @@ Nearly everything the window does also works without it (not find and replace, n
 | Temporary files, copies for playback | `cache` in the app folder, or `%LOCALAPPDATA%\AutoCaption\cache` when that can't be written |
 | Models and the programs that run them | `models` in the app folder, or the folder you chose in setup |
 
-To remove the app, delete its folder, `%APPDATA%\AutoCaption`, the models folder, and `AutoCaption.jsx` from After Effects'
-`Support Files\Scripts\ScriptUI Panels`. FFmpeg, Python and pywebview can be uninstalled separately.
+To remove the app, delete its folder, `%APPDATA%\AutoCaption`, the models folder, the shortcuts on the desktop and in the
+Start menu, and `AutoCaption.jsx` from After Effects' `Support Files\Scripts\ScriptUI Panels`. FFmpeg, Python and pywebview
+can be uninstalled separately.
 
 ## Known limits
 

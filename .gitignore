@@ -3,6 +3,8 @@ cache/
 __pycache__/
 # this machine's settings, with the recent-files list
 settings.json
+# AutoCaption-Setup.exe, built by installer/build.py
+/dist/
 # the models setup.cmd downloads, when they go into the app folder
 /models/
 # notes for Claude Code that hold only on this machine

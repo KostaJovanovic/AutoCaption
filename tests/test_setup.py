@@ -6,6 +6,7 @@ import getpass
 import hashlib
 import io
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -117,6 +118,47 @@ class Fresh(unittest.TestCase):
         self.assertIn("community-1", given[0])
         self.assertNotIn("hf_secret", "".join(p.read_text("utf-8", "replace") for p in self.dir.rglob("*") if p.is_file()))
 
+    def test_nothing_waits_for_an_answer(self):
+        """The way AutoCaption-Setup.exe runs it: hidden, where a question would wait forever."""
+        def asked(*a):
+            self.fail("it asks")
+        self.patch(builtins, "input", asked)
+        self.patch(getpass, "getpass", asked)
+        self.patch(setup.Setup, "llama", lambda *a: None)
+        scripts = config.runtime(config.load(), "whisper_python").parent
+        scripts.mkdir(parents=True)
+        (scripts / "hf.exe").touch()
+        for token, note in (("", "no token was given"), (" hf_secret ", "> ")):
+            self.ran, self.envs = [], []
+            with mock.patch.dict(os.environ, {"AUTOCAPTION_SETUP_TOKEN": token}):
+                out = self.main("--yes")
+                self.assertNotIn("AUTOCAPTION_SETUP_TOKEN", os.environ)
+            self.assertIn(note, out.split("Speaker model (")[1].split("\n\n")[0])
+            self.assertNotIn("hf_secret", out)
+            self.assertFalse([e for e in self.envs if "AUTOCAPTION_SETUP_TOKEN" in e])
+            self.assertEqual([setup.SPEAKER_REPO in c for c, e in zip(self.ran, self.envs) if e.get("HF_TOKEN") == "hf_secret"],
+                             [True] if token else [])
+
+    def test_check_names_only_what_isnt_open_already(self):
+        checks = [dict(name="Speaker model", ok=False, needed=True, text="Not found"),
+                  dict(name="Graphics card", ok=False, needed=False, text="busy")]
+        found = lambda cmd, **kw: mock.Mock(stdout=setup.json.dumps({"checks": checks}), returncode=1)
+        self.patch(subprocess, "run", found)
+        for want in ([], ["Check"]):
+            s, out = setup.Setup(yes=True), io.StringIO()
+            with contextlib.redirect_stdout(out):
+                s.check()
+            self.assertEqual(s.open, want)
+            checks.append(dict(name="WebView2", ok=False, needed=True, text="Not installed."))
+        self.assertIn("  Not done: WebView2: Not installed.\n", out.getvalue())
+
+    def test_exe_knows_the_steps(self):
+        """installer/Setup.cs finds the step by its title."""
+        source = (Path(setup.__file__).parents[1] / "installer" / "Setup.cs").read_text("utf-8")
+        titles = re.findall(r'^            "(.+)",$', source.split("string[] Steps = {")[1].split("};")[0], re.M)
+        printed = re.findall(r"^\n(\S.+)$", self.main("--dry-run"), re.M)
+        self.assertEqual(titles[1:], [t for t in printed if not t.startswith("This was a dry run")])
+
     def test_second_run_skips_what_is_there(self):
         for f in [*(f"whisper-large-v3/{n}" for n in setup.WHISPER_FILES), "some-model.gguf",
                   *(f"pyannote-community-1/{n}" for n in setup.SPEAKER_FILES), *(f"uvr/{n}" for n in setup.DENOISE_FILES),
@@ -162,6 +204,18 @@ class CmdFiles(unittest.TestCase):
                                    text=True, stdin=subprocess.DEVNULL, creationflags=config.NO_WINDOW)
                 self.assertIn(want, p.stdout)
                 self.assertNotIn("planted", p.stdout)
+
+
+    def test_python_is_installed_without_a_question(self):
+        """With a stand-in for winget, which says what it was given."""
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "winget.cmd").write_text("@echo %* token=%AUTOCAPTION_SETUP_TOKEN%.\n@exit /b 1\n")
+            p = subprocess.run([str(config.APP / "setup.cmd"), "--yes"], capture_output=True, text=True,
+                               stdin=subprocess.DEVNULL, creationflags=config.NO_WINDOW,
+                               env={**os.environ, "PATH": rf"{os.environ['SystemRoot']}\System32;{d}", "LOCALAPPDATA": d,
+                                    "AUTOCAPTION_SETUP_TOKEN": "hf_secret"})
+            self.assertIn("--accept-source-agreements --accept-package-agreements token=.", p.stdout)
+            self.assertEqual(p.returncode, 1)
 
 
 class Llama(unittest.TestCase):

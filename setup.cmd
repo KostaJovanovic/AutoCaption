@@ -16,11 +16,19 @@ if defined PY goto run
 echo AutoCaption needs Python 3.12 or newer, and none was found.
 echo   winget install -e --id Python.Python.3.14 (about 33 MB)
 for %%a in (%*) do if /i "%%~a"=="--dry-run" exit /b 1
-for %%a in (%*) do if /i "%%~a"=="--yes" goto python
+set "AGREE="
+for %%a in (%*) do if /i "%%~a"=="--yes" (
+    set "AGREE=--accept-source-agreements --accept-package-agreements"
+    goto python
+)
 choice /m "Install it now"
 if errorlevel 2 exit /b 1
 :python
-winget install -e --id Python.Python.3.14 --source winget || goto failed
+setlocal
+rem the token that AutoCaption-Setup.exe hands to setup.py isn't for winget
+set "AUTOCAPTION_SETUP_TOKEN="
+winget install -e --id Python.Python.3.14 --source winget %AGREE% || goto failed
+endlocal
 set "PY=py -3.14"
 
 :run
@@ -33,6 +41,6 @@ exit /b %RC%
 
 :failed
 echo.
-echo Python wasn't installed. Get it from https://www.python.org/downloads, then run setup.cmd again.
+echo Python wasn't installed. Get it from https://www.python.org/downloads, then run setup again.
 if "%~1"=="" pause
 exit /b 1

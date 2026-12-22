@@ -2,6 +2,9 @@
 before each step, skips what is already there (so it can be run again after a stop), and downloads only from the
 makers' own places. Everything big goes into the models folder.
 
+AutoCaption-Setup.exe (installer/Setup.cs) runs it hidden with --yes, where a question would wait forever, and reads the
+step titles, "Not done:" and "Still open:" from what it prints.
+
 usage: setup.cmd [--dry-run] [--yes]"""
 import argparse
 import getpass
@@ -66,7 +69,7 @@ def graphics_card():
         return name, float(cap), int(driver.split(".")[0]), int(mib) / 1024
     except (OSError, ValueError, IndexError):
         raise Problem("No NVIDIA graphics card with a working driver was found, and AutoCaption's models need one. "
-                      "Install the driver from https://www.nvidia.com/drivers and run setup.cmd again.") from None
+                      "Install the driver from https://www.nvidia.com/drivers and run setup again.") from None
 
 
 def passes(python, check):
@@ -99,7 +102,7 @@ def download(url, path, digest):
                 print(f"\r  {Path(path).name}: {shown}%", end="", flush=True)
     print()
     if digest != f"sha256:{sha.hexdigest()}":
-        raise Problem(f"{Path(path).name} arrived damaged. Run setup.cmd again.")
+        raise Problem(f"{Path(path).name} arrived damaged. Run setup again.")
 
 
 def llama_zips(releases, cuda):
@@ -114,8 +117,9 @@ def llama_zips(releases, cuda):
 
 
 class Setup:
-    def __init__(self, dry=False, yes=False):
-        self.dry, self.yes, self.open = dry, yes, []
+    def __init__(self, dry=False, yes=False, token=None):
+        """token: the Hugging Face token when it was given beforehand ("": there is none, don't ask)."""
+        self.dry, self.yes, self.token, self.open = dry, yes, token, []
 
     # --- one step ---
 
@@ -149,7 +153,7 @@ class Setup:
     def winget(self, package, page):
         if not self.dry and not shutil.which("winget"):
             raise Problem(f"winget, which installs programs, isn't on this PC. Install this yourself from {page}, or get App "
-                          "Installer from the Microsoft Store. Then run setup.cmd again.")
+                          "Installer from the Microsoft Store. Then run setup again.")
         self.run("winget", "install", "-e", "--id", package, "--source", "winget",
                  *(["--accept-source-agreements", "--accept-package-agreements"] if self.yes else []))
         if not self.dry:
@@ -214,7 +218,7 @@ class Setup:
     def tool(self, s, name):
         exe = config.runtime(s, "whisper_python").with_name(name)
         if not self.dry and not exe.exists():
-            raise Problem("this needs the Whisper environment. Run setup.cmd again and let it make that first.")
+            raise Problem("this needs the Whisper environment. Run setup again and let it make that first.")
         return exe
 
     def speaker_model(self, s, folder):
@@ -222,7 +226,10 @@ class Setup:
             print("  (asks for your Hugging Face token; it isn't shown or saved)")
             return self.hf(s, SPEAKER_REPO, [], folder)
         self.tool(s, "hf.exe")
-        token = getpass.getpass("  Paste the token (nothing shows while you do) and press Enter: ").strip()
+        token = self.token
+        if token is None:
+            token = getpass.getpass("  Paste the token (nothing shows while you do) and press Enter: ")
+        token = token.strip()
         if not token:
             raise Problem("no token was given.")
         try:
@@ -238,7 +245,9 @@ class Setup:
         if self.dry:
             return
         if folder.exists():
-            raise Problem(f"{folder} is there without llama-server.exe. Rename or delete it, then run setup.cmd again.")
+            raise Problem(f"{folder} is there without llama-server.exe. Rename or delete it, then run setup again.")
+        for left in folder.parent.glob("llama-new-*"):      # from a setup that was stopped here
+            shutil.rmtree(left, ignore_errors=True)
         with urllib.request.urlopen(LLAMA_RELEASES, timeout=60) as r:
             zips = llama_zips(json.load(r), cuda)
         folder.parent.mkdir(parents=True, exist_ok=True)
@@ -266,12 +275,31 @@ class Setup:
             self.run(*ps, SHORTCUT + SHORTCUT_SAVE, env=env)
         self.step("Shortcut", same, f"Makes {link}, which opens the window and can be copied to the desktop.", make)
 
+    def check(self):
+        print("\nCheck")
+        doctor = [sys.executable, "-m", "autocaption", "doctor"]
+        try:
+            self.run(*doctor)
+        except Problem as e:
+            try:
+                found = json.loads(subprocess.run([*doctor, "--json"], cwd=APP, capture_output=True, encoding="utf-8",
+                                                  creationflags=NO_WINDOW).stdout)["checks"]
+                # without its model the check always fails, and that step is open already
+                wrong = [f"{c['name']}: {c['text']}" for c in found
+                         if c["needed"] and not c["ok"] and c["name"] != "Speaker model"]
+            except (OSError, ValueError, TypeError):
+                wrong = [str(e)]
+            if wrong:
+                print(f"  Not done: {' '.join(wrong)}")
+                self.open.append("Check")
+
     def all(self):
+        fresh_path()        # programs a setup before this one installed, when both were started by the same program
         name, cap, driver, gb = graphics_card()
         print(f"Graphics card: {name}, {gb:.0f} GB, driver {driver}")
         if driver < DRIVER:
             raise Problem(f"The NVIDIA driver is too old: version {DRIVER} or newer is needed. Install it from "
-                          "https://www.nvidia.com/drivers and run setup.cmd again.")
+                          "https://www.nvidia.com/drivers and run setup again.")
         cuda = 13 if cap >= CUDA13_CARD else 12
         s = config.load()
 
@@ -324,15 +352,11 @@ class Setup:
                   lambda: self.llama(llama, cuda))
         self.shortcut()
 
-        print("\nCheck")
-        try:
-            self.run(sys.executable, "-m", "autocaption", "doctor")
-        except Problem:
-            self.open.append("Check")
+        self.check()
         if self.dry:
             print("\nThis was a dry run: nothing was changed.")
         elif self.open:
-            print(f"\nStill open: {', '.join(self.open)}. Run setup.cmd again to go on from here.")
+            print(f"\nStill open: {', '.join(self.open)}. Run setup again to go on from here.")
         else:
             print("\nAll set. Open AutoCaption with the AutoCaption shortcut in this folder.")
         return 1 if self.open else 0
@@ -343,15 +367,17 @@ def main(argv=None):
                                  "each step, skips what is already there, and can be run again.")
     ap.add_argument("--dry-run", action="store_true", help="show every command, change nothing")
     ap.add_argument("--yes", action="store_true", help="don't ask (this also accepts winget's agreements); the Hugging "
-                                                       "Face token is still asked for")
+                                                       "Face token is still asked for, unless the environment variable "
+                                                       "AUTOCAPTION_SETUP_TOKEN holds it (empty: that step stays open)")
     args = ap.parse_args(argv)
+    token = os.environ.pop("AUTOCAPTION_SETUP_TOKEN", None)     # not for the programs started from here
     try:
-        return Setup(args.dry_run, args.yes).all()
-    except Problem as e:
+        return Setup(args.dry_run, args.yes, token).all()
+    except (Problem, OSError) as e:
         print(f"\n{e}", file=sys.stderr)
         return 1
     except (KeyboardInterrupt, EOFError):
-        print("\nStopped. Run setup.cmd again to go on from here.", file=sys.stderr)
+        print("\nStopped. Run setup again to go on from here.", file=sys.stderr)
         return 130
 
 
