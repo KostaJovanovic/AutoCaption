@@ -2,14 +2,19 @@
 It uses the C# compiler that comes with Windows, so there is nothing to install.
 
 usage: py -3.14 installer/build.py"""
+import json
 import os
 import re
 import subprocess
+import sys
 import zipfile
 from pathlib import Path
 
 APP = Path(__file__).resolve().parent.parent
 WORK = APP / "cache" / "installer"
+sys.path.insert(0, str(APP))
+os.environ.setdefault("AUTOCAPTION_DATA", str(WORK / "data"))       # before autocaption is imported: never the user's settings
+from autocaption import setup
 CSC = Path(os.environ["SystemRoot"]) / "Microsoft.NET" / "Framework64" / "v4.0.30319" / "csc.exe"
 SHIPPED = ["AutoCaption.cmd", "setup.cmd", "LICENSE", "README.md", "ae", "autocaption", "ui"]
 
@@ -27,10 +32,18 @@ def app_zip():
     return path
 
 
+def items_list():
+    """What setup.cmd --check would print, for a PC without Python, where it can't run."""
+    WORK.mkdir(parents=True, exist_ok=True)
+    path = WORK / "items.txt"
+    path.write_text("\n".join(json.dumps({**i, "there": False}) for i in setup.items()), "utf-8")
+    return path
+
+
 def compile_cs(out, *args):
     out.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run([CSC, "/nologo", "/target:winexe", "/platform:x64", "/optimize+", "/warnaserror+", "/codepage:65001",
-                    "/r:System.IO.Compression.dll", f"/win32manifest:{APP / 'installer' / 'app.manifest'}", f"/out:{out}",
+                    "/r:System.IO.Compression.dll", "/r:System.Web.Extensions.dll", f"/resource:{items_list()},items.txt", f"/win32manifest:{APP / 'installer' / 'app.manifest'}", f"/out:{out}",
                     APP / "installer" / "Setup.cs", *args], check=True)
 
 

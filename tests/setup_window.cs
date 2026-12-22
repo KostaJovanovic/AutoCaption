@@ -1,11 +1,13 @@
 // Drives the setup window (installer/Setup.cs) far off the screen with a stand-in for setup.cmd, and saves pictures of it.
-// Built and started by tests/setup_window.py. The real setup.cmd is only asked for its --dry-run.
+// Built and started by tests/setup_window.py. The real setup.cmd is only asked for its --check and --dry-run.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -36,7 +38,7 @@ namespace AutoCaption
 
     static class SetupTest
     {
-        static string work, fake;
+        static string work, fake, end;
 
         [System.Runtime.InteropServices.DllImport("user32")]
         static extern IntPtr SendMessage(IntPtr window, int message, IntPtr w, IntPtr l);
@@ -53,10 +55,13 @@ namespace AutoCaption
             try
             {
                 Real(args[2], results);
+                SetupWindow.Resource = name => name == "app.zip" ? App() : Embedded(name);
                 foreach (float scale in new[] { 1f, 1.5f, 2f })
                 {
                     Look.Scale = scale;
-                    Windows((int)(scale * 100));
+                    end = " " + scale * 100;
+                    Lists();
+                    Windows();
                 }
                 results.WriteLine("ALL OK");
                 return 0;
@@ -82,14 +87,26 @@ namespace AutoCaption
             Application.DoEvents();
         }
 
-        static void Picture(Form window, Panel page, string name)
+        static void Picture(Panel page, string name)
         {
             Application.DoEvents();
             using (var picture = new Bitmap(page.Width, page.Height))
             {
                 page.DrawToBitmap(picture, new Rectangle(Point.Empty, page.Size));
-                picture.Save(Path.Combine(work, name + ".png"));
+                picture.Save(Path.Combine(work, name + end + ".png"));
             }
+        }
+
+        static Stream Embedded(string name) { return Assembly.GetExecutingAssembly().GetManifestResourceStream(name); }
+
+        static string Said(string folder, string args)
+        {
+            var tree = new Tree(SetupWindow.Command(folder, args, ""));
+            Wait(() => tree.Ended() != null, "setup.cmd " + args);
+            string said = tree.Take();
+            Check(tree.Ended() == 0, "setup.cmd " + args + ": " + said);
+            tree.Stop();
+            return said;
         }
 
         /// <summary>The packaged app: unpacked, and its own setup.cmd started the way the window does it.</summary>
@@ -102,19 +119,25 @@ namespace AutoCaption
             for (int i = 0; i < 2; i++) using (var z = File.OpenRead(zip)) SetupWindow.Unpack(z, folder);
             Check(File.ReadAllText(Path.Combine(folder, "models", "mine.txt")) == "mine", "a file that isn't the app's");
             Check(File.ReadAllText(Path.Combine(folder, "README.md")).Contains("AutoCaption"), "README.md isn't replaced");
-            var tree = new Tree(SetupWindow.Command(folder, "--dry-run", ""));
-            Wait(() => tree.Ended() != null, "setup.cmd --dry-run");
-            string said = tree.Take();
+            Func<string> files = () => string.Join("\n", Directory.GetFiles(folder, "*", SearchOption.AllDirectories)
+                .Where(f => !f.EndsWith(".pyc")).Select(f => f + File.GetLastWriteTimeUtc(f).Ticks));
+            string before = files(), said = Said(folder, "--check");
             results.WriteLine(said);
-            Check(tree.Ended() == 0 && said.Contains("nothing was changed") && said.Contains(folder), "setup.cmd --dry-run");
-            tree.Stop();
+            Check(said.Split('\n').Count(l => l.StartsWith("{\"key\": ")) == 10 && said.StartsWith("{\"models\": "), "setup.cmd --check");
+            said = Said(folder, "--dry-run --only=ffmpeg,denoise");
+            Check(said.Contains("nothing was changed") && said.Contains(folder) && said.Contains("\nDenoise model")
+                  && !said.Contains("\nSpeech model"), "setup.cmd --dry-run: " + said);
+            Check(before == files(), "looking changes nothing");
         }
 
         static Stream App()
         {
+            string items;
+            using (var r = new StreamReader(Embedded("items.txt"))) items = r.ReadToEnd();
             var zip = new MemoryStream();
             using (var z = new ZipArchive(zip, ZipArchiveMode.Create, true))
                 foreach (var file in new[] { new[] { "setup.cmd", "@py -3 -B \"%~dp0fake.py\" %*\r\n" }, new[] { "fake.py", fake },
+                                             new[] { "items.txt", items },
                                              new[] { "autocaption/setup.py", "" }, new[] { "AutoCaption.lnk", "link" } })
                     using (var w = new StreamWriter(z.CreateEntry(file[0]).Open())) w.Write(file[1]);
             zip.Position = 0;
@@ -127,52 +150,126 @@ namespace AutoCaption
             catch (ArgumentException) { return false; }
         }
 
-        static OffScreen Start(string folder, string how)
+        static OffScreen Open(string folder, string how, string there)
         {
             Environment.SetEnvironmentVariable("FAKE", how);
+            Environment.SetEnvironmentVariable("FAKE_THERE", there);
             var window = new OffScreen();
             window.Show();
             window.Folder.Box.Text = folder;
             return window;
         }
 
-        static void Windows(int percent)
+        /// <summary>The window with its list, or with what came instead of it.</summary>
+        static OffScreen Listed(string folder, string how, string there)
         {
-            string end = " " + percent, folder = Path.Combine(work, "Ђорђе & Ćira (test)" + end, "AutoCaption");
-            string links = Path.Combine(work, "links" + end);
+            var w = Open(folder, how, there);
+            w.Unpack();
+            Check(w.Page2.Visible && w.Title.Text == "Checking this PC" && !w.Log.Visible, "it looks first: " + w.Message.Text);
+            Wait(() => w.ListPage.Visible || w.Running == null, "the check");
+            return w;
+        }
+
+        static string Ticked(SetupWindow w) { return string.Join(",", w.Ticks.Where(t => t.Checked).Select(t => t.Item.key)); }
+
+        static void Lists()
+        {
+            string folder = Path.Combine(work, "lists" + end, "AutoCaption"), all;
+            SetupWindow.LinkFolders = new string[0];
+            var free = SetupWindow.Free;
+            SetupWindow.Free = f => 250;
+
+            var w = Listed(folder, "ready", "python");
+            all = Ticked(w);
+            Check(all == "pywebview,ffmpeg,speech-programs,speaker-programs,speech,speaker,text,denoise,llama", "all missing: " + all);
+            Check(w.Already.Text == "Already there: Python." && w.Total.Text.StartsWith("15.0 GB to download, 250.0 GB free on "), w.Total.Text);
+            Check(w.Token.Visible && w.ListMessage.Text == "", "the token");
+            Func<string, Tick> tick = key => w.Ticks.First(t => t.Item.key == key);
+            Check(!tick("pywebview").Enabled && tick("ffmpeg").Enabled, "what can't be left out");
+            Picture(w.ListPage, "2 list all");
+            SendMessage(w.Handle, 0x127, (IntPtr)0x10002, IntPtr.Zero);     // as after a Tab: the focus ring shows
+            tick("ffmpeg").Focus();
+            w.Download();
+            Check(w.ListPage.Visible && w.ListMessage.Text.StartsWith("Paste the token"), "no token");
+            tick("speech").Focus();
+            Picture(w.ListPage, "2 list no token");
+            tick("speaker").Checked = false;
+            Check(Ticked(w) == all.Replace("speaker-programs,", "").Replace("speaker,", "") && !w.Token.Visible && w.ListMessage.Text == "",
+                  "without the speaker model: " + Ticked(w));
+            tick("speech-programs").Checked = false;
+            Check(Ticked(w) == "pywebview,ffmpeg", "without the speech programs: " + Ticked(w));
+            Picture(w.ListPage, "2 list unticked");
+            tick("llama").Checked = true;
+            Check(Ticked(w) == "pywebview,ffmpeg,speech-programs,text,llama" && w.Total.Text.StartsWith("9.7 GB"), "with llama.cpp: " + Ticked(w));
+            w.Download();
+            Wait(() => w.Running == null, "the chosen ones");
+            Check(w.Log.Box.Text.Contains("--only=pywebview,ffmpeg,speech-programs,text,llama'], token ''"), w.Log.Box.Text);
+            Check(w.Title.Text == "AutoCaption is ready" && w.About.Text.Contains("Left out: Speaker programs (pyannote.audio), Speech model"), w.About.Text);
+            Picture(w.Page2, "4 ready left out");
+            w.Close();
+
+            w = Listed(folder, "ready", "python,pywebview,ffmpeg,speech-programs,speech,text,llama");
+            Check(Ticked(w) == "speaker-programs,speaker,denoise", "some missing: " + Ticked(w));
+            Picture(w.ListPage, "2 list some");
+            w.back.PerformClick();
+            Check(w.Page1.Visible && !w.ListPage.Visible, "back");
+            w.Close();
+
+            w = Listed(folder, "no python", "");
+            Check(Ticked(w) == "python," + all && w.Total.Text.StartsWith("Up to 23.2 GB") && !tick("python").Enabled, "no Python: " + w.Total.Text);
+            Picture(w.ListPage, "2 list no python");
+            w.Close();
+
+            SetupWindow.Free = f => 9;
+            w = Listed(folder, "ready", "python,pywebview,ffmpeg");
+            Check(w.ListMessage.Text.StartsWith("Not enough space"), "not enough space");
+            Picture(w.ListPage, "2 list no space");
+            w.Close();
+            SetupWindow.Free = free;
+
+            w = Listed(folder, "ready", "all");
+            Wait(() => w.Running == null && w.Main.Visible, "nothing missing");
+            Check(w.Title.Text == "AutoCaption is ready" && w.About.Text.StartsWith("Nothing was missing.") && w.Main.Text == "Open AutoCaption"
+                  && w.Log.Box.Text.Contains("--only='"), "nothing missing: " + w.About.Text);
+            Picture(w.Page2, "4 ready nothing missing");
+            w.Close();
+        }
+
+        static void Windows()
+        {
+            string folder = Path.Combine(work, "Ђорђе & Ćira (test)" + end, "AutoCaption"), links = Path.Combine(work, "links" + end);
             Directory.CreateDirectory(links);
             SetupWindow.LinkFolders = new[] { links };
-            SetupWindow.AppFiles = App;
             uint options;
             FolderDialog.Make().GetOptions(out options);
             Check((options & 0x60) == 0x60, "the folder dialog's options");
 
             // the folder
-            var w = Start("AutoCaption", "ready");
-            w.Install();
+            var w = Open("AutoCaption", "ready", "python");
+            w.Unpack();
             Check(w.Page1.Visible && w.Message.Text.StartsWith("Type the whole path"), "a path that isn't whole");
-            Picture(w, w.Page1, "1 folder wrong" + end);
+            Picture(w.Page1, "1 folder wrong");
             string git = Path.Combine(work, "source" + end, "AutoCaption");
             Directory.CreateDirectory(Path.Combine(git, ".git"));
             w.Folder.Box.Text = git;
-            w.Install();
+            w.Unpack();
             Check(w.Page1.Visible && w.Message.Text.Contains("source code") && !File.Exists(Path.Combine(git, "setup.cmd")), "a repository");
-            w.Folder.Box.Text = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) + @"\Programs\AutoCaption";
-            w.Token.Box.Text = "hf_secret";
+            w.Folder.Box.Text = @"C:\Users\Name\AppData\Local\Programs\AutoCaption";
             Check(w.Space.Text.Contains("GB free on "), "free space");
-            Picture(w, w.Page1, "1 folder" + end);
+            Picture(w.Page1, "1 folder");
+            w.Close();
 
             // all goes well, among files that aren't the app's
             string shared = Path.GetDirectoryName(folder);
             Directory.CreateDirectory(shared);
             File.WriteAllText(Path.Combine(shared, "other.txt"), "");
-            w.Folder.Box.Text = shared;
-            w.Install();
-            if (w.InstallButton.Text == "Install anyway") w.Install();
-            Check(w.Page2.Visible && File.Exists(Path.Combine(folder, "setup.cmd")), "the folder inside the picked one");
+            w = Listed(shared, "ready", "python");
+            Check(File.Exists(Path.Combine(folder, "setup.cmd")), "the folder inside the picked one");
+            w.Token.Box.Text = "hf_secret";
+            w.Download();
             Wait(() => w.Log.Box.Text.Contains("model.bin: 4"), "progress");
-            Check(w.Title.Text == "Whisper model (large-v3)" && w.About.Text.StartsWith("Step 7 of 13, 0:0"), "the step: " + w.About.Text);
-            Picture(w, w.Page2, "2 running" + end);
+            Check(w.Title.Text == "Speech model (Whisper large-v3)" && w.About.Text.StartsWith("Step 6 of 12, 0:0"), "the step: " + w.About.Text);
+            Picture(w.Page2, "3 running");
             Wait(() => w.Running == null, "the end");
             string log = w.Log.Box.Text;
             Check(w.Title.Text == "AutoCaption is ready" && w.Main.Text == "Open AutoCaption", "ready: " + w.About.Text);
@@ -182,47 +279,45 @@ namespace AutoCaption
             Check(File.Exists(Path.Combine(links, "AutoCaption.lnk")), "the shortcut");
             Check(SetupWindow.UsualFolder() == folder, "the folder is remembered");
             Check(w.Main.Focused, "the keyboard is at the button, not at " + w.ActiveControl);
-            Picture(w, w.Page2, "3 ready" + end);
-            SendMessage(w.Handle, 0x127, (IntPtr)0x10002, IntPtr.Zero);     // as after a Tab: the focus ring shows
-            Picture(w, w.Page2, "3 ready with keyboard" + end);
+            Picture(w.Page2, "4 ready");
             w.Close();
 
             // something failed, and works the second time
-            w = Start(folder, "fail");
-            w.Install();
+            w = Listed(folder, "fail", "python");
+            w.Token.Box.Text = "hf_secret";
+            w.Download();
             Wait(() => w.Running == null, "the failure");
-            Check(w.Title.Text == "Not finished yet" && w.About.Text.Contains("FFmpeg (reads and writes video): winget, which")
+            Check(w.Title.Text == "Not finished yet" && w.About.Text.Contains("FFmpeg: winget, which")
                   && w.About.Text.Contains("Check: WebView2") && w.Main.Text == "Try again", "what is open: " + w.About.Text);
-            Picture(w, w.Page2, "3 failed" + end);
+            Picture(w.Page2, "4 failed");
             Environment.SetEnvironmentVariable("FAKE", "speakers");
             w.Main.PerformClick();
             Wait(() => w.Running == null, "the second try");
-            Check(w.Title.Text == "AutoCaption is ready" && w.About.Text.StartsWith("It doesn't tell the speakers apart yet."), "speakers: " + w.About.Text);
-            Check(w.Log.Box.Text.Contains("token ''"), "an empty token");
-            Picture(w, w.Page2, "3 ready without speakers" + end);
+            Check(w.Title.Text == "AutoCaption is ready" && w.About.Text.StartsWith("It doesn't tell the speakers apart yet. Hugging"), "speakers: " + w.About.Text);
+            Picture(w.Page2, "4 ready without speakers");
             w.Close();
 
             // it can't even start
-            w = Start(folder, "driver");
-            w.Install();
-            Wait(() => w.Running == null, "the driver");
-            Check(w.About.Text.StartsWith("The NVIDIA driver is too old: Ђ"), "the error: " + w.About.Text);
-            Picture(w, w.Page2, "3 stopped" + end);
-            w.Close();
+            w = Listed(folder, "driver", "");
+            Check(w.About.Text.StartsWith("The NVIDIA driver is too old: Ђ") && w.Main.Text == "Try again", "the error: " + w.About.Text);
+            Picture(w.Page2, "2 can't");
+            Environment.SetEnvironmentVariable("FAKE", "slow");
+            w.Main.PerformClick();
+            Wait(() => w.ListPage.Visible, "the check, again");
 
             // stopped in the middle
-            w = Start(folder, "slow");
-            w.Install();
+            w.Token.Box.Text = "hf_secret";
+            w.Download();
             Wait(() => w.Log.Box.Text.Contains("processes "), "the slow step");
             var ids = w.Log.Box.Lines.First(l => l.Contains("processes ")).Trim().Split(' ').Skip(1).Select(int.Parse).ToList();
             Check(ids.Count == 2 && ids.All(Alive), "the processes run");
             w.Close();
             Check(!w.IsDisposed && w.Ask.Visible && w.Main.Text == "Go on", "it asks");
-            Picture(w, w.Page2, "2 asking" + end);
+            Picture(w.Page2, "3 asking");
             w.Main.PerformClick();
             Check(!w.Ask.Visible && !w.Main.Visible && ids.All(Alive), "going on");
             w.Close();
-            w.Second.PerformClick();
+            w.stop.PerformClick();
             Check(w.IsDisposed, "it closes");
             Wait(() => !ids.Any(Alive), "the processes to end");
         }

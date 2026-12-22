@@ -133,13 +133,14 @@ class Fresh(unittest.TestCase):
             with mock.patch.dict(os.environ, {"AUTOCAPTION_SETUP_TOKEN": token}):
                 out = self.main("--yes")
                 self.assertNotIn("AUTOCAPTION_SETUP_TOKEN", os.environ)
-            self.assertIn(note, out.split("Speaker model (")[1].split("\n\n")[0])
+            self.assertIn(note, out.split("\nSpeaker model (")[1].split("\n\n")[0])
             self.assertNotIn("hf_secret", out)
             self.assertFalse([e for e in self.envs if "AUTOCAPTION_SETUP_TOKEN" in e])
             self.assertEqual([setup.SPEAKER_REPO in c for c, e in zip(self.ran, self.envs) if e.get("HF_TOKEN") == "hf_secret"],
                              [True] if token else [])
 
     def test_check_names_only_what_isnt_open_already(self):
+        """Nothing is there in this folder, so what doctor says about the speaker model is known."""
         checks = [dict(name="Speaker model", ok=False, needed=True, text="Not found"),
                   dict(name="Graphics card", ok=False, needed=False, text="busy")]
         found = lambda cmd, **kw: mock.Mock(stdout=setup.json.dumps({"checks": checks}), returncode=1)
@@ -153,11 +154,43 @@ class Fresh(unittest.TestCase):
         self.assertIn("  Not done: WebView2: Not installed.\n", out.getvalue())
 
     def test_exe_knows_the_steps(self):
-        """installer/Setup.cs finds the step by its title."""
+        """installer/Setup.cs finds the step by its title: those of the items(), then its own LastSteps."""
         source = (Path(setup.__file__).parents[1] / "installer" / "Setup.cs").read_text("utf-8")
-        titles = re.findall(r'^            "(.+)",$', source.split("string[] Steps = {")[1].split("};")[0], re.M)
-        printed = re.findall(r"^\n(\S.+)$", self.main("--dry-run"), re.M)
-        self.assertEqual(titles[1:], [t for t in printed if not t.startswith("This was a dry run")])
+        last = re.findall('"(.+?)"', re.search(r"LastSteps = \{(.+)\}", source)[1])
+        printed = re.findall(r"^\n(\S.+)$", self.main("--dry-run", "--only=" + ",".join(i["key"] for i in setup.items())), re.M)
+        self.assertEqual([*(i["title"] for i in setup.items()[1:]), *last],
+                         [t for t in printed if t != "Models folder" and not t.startswith("This was a dry run")])
+
+    def test_check_lists_everything_and_changes_nothing(self):
+        (self.models / "whisper-large-v3").mkdir(parents=True)
+        for f in setup.WHISPER_FILES:
+            (self.models / "whisper-large-v3" / f).touch()
+        before = sorted(self.dir.rglob("*"))
+        head, *found = map(setup.json.loads, self.main("--check").splitlines())
+        self.assertEqual((self.code, self.ran, sorted(self.dir.rglob("*"))), (0, [], before))
+        self.assertEqual(head, {"models": str(self.models)})
+        self.assertEqual([i["key"] for i in found if i["there"]], ["python", "speech"])
+        keys = [i["key"] for i in found]
+        self.assertFalse({n for i in found for n in i["needs"]} - set(keys))
+        # without a card, each size is the most it can be
+        self.assertTrue(all(most["size"] >= i["size"] for most, i in zip(setup.items(), found)))
+        self.card = ""
+        self.assertIn("No NVIDIA graphics card", self.main("--check"))
+        self.assertEqual(self.code, 1)
+
+    def test_only_what_is_chosen(self):
+        self.patch(shutil, "which", lambda name: name if name == "winget" else None)
+        out = self.main("--yes", "--only=python,ffmpeg")
+        self.assertEqual([c.split()[0] for c in self.ran if "doctor" not in c], ["winget", "powershell"])
+        self.assertNotIn("Missing on this PC", out)
+        with self.assertRaises(SystemExit):
+            self.main("--only=nothing")
+
+    def test_terminal_says_first_what_is_missing(self):
+        self.patch(builtins, "input", lambda q: "" if "Folder" in q else "n")
+        first = self.main().split("\n\npywebview\n")[0]
+        self.assertIn("  FFmpeg, 115 MB: reads and writes video\n", first)
+        self.assertIn("Together 15.0 GB to download.\nAlready there: Python", first)
 
     def test_second_run_skips_what_is_there(self):
         for f in [*(f"whisper-large-v3/{n}" for n in setup.WHISPER_FILES), "some-model.gguf",
@@ -216,6 +249,9 @@ class CmdFiles(unittest.TestCase):
                                     "AUTOCAPTION_SETUP_TOKEN": "hf_secret"})
             self.assertIn("--accept-source-agreements --accept-package-agreements token=.", p.stdout)
             self.assertEqual(p.returncode, 1)
+            p = subprocess.run([p.args[0], "--check"], capture_output=True, text=True, creationflags=config.NO_WINDOW,
+                               env={**os.environ, "PATH": rf"{os.environ['SystemRoot']}\System32;{d}", "LOCALAPPDATA": d})
+            self.assertEqual((p.returncode, p.stdout), (3, ""))     # Setup.cs knows it as NoPython
 
 
 class Llama(unittest.TestCase):

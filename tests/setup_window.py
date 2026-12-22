@@ -1,5 +1,5 @@
 """Checks AutoCaption-Setup.exe's window with a stand-in for setup.cmd: nothing is installed and nothing shows on the
-screen. The pictures it takes are in cache/setup-window; look at them.
+screen. It also unpacks the app as it is in the last commit, so commit first. The pictures it takes are in cache/setup-window; look at them.
 Run: py -3.14 tests/setup_window.py"""
 import os
 import shutil

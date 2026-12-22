@@ -1,11 +1,28 @@
-"""Stands in for the real setup in tests/setup_window.cs: prints what setup.py would, and installs nothing."""
+"""Stands in for the real setup in tests/setup_window.cs: prints what setup.py would, and installs nothing. FAKE says how
+it goes, FAKE_THERE which items are already there. items.txt, next to it, is setup.py's own list."""
+import json
 import os
 import subprocess
 import sys
 import time
+from pathlib import Path
 
-how = os.environ["FAKE"]
+how, there = os.environ["FAKE"], os.environ["FAKE_THERE"].split(",")
 sys.stderr.reconfigure(line_buffering=True)
+items = [json.loads(line) for line in Path(__file__).with_name("items.txt").read_text("utf-8").splitlines()]
+
+if how == "driver":
+    print("\nThe NVIDIA driver is too old: Ђ. Install it from https://www.nvidia.com/drivers and run setup again.", file=sys.stderr)
+    sys.exit(1)
+if sys.argv[1] == "--check":
+    if how == "no python":
+        sys.exit(3)
+    print(json.dumps({"models": str(Path(__file__).with_name("models"))}))
+    sizes = {"text": 6.7, "llama": 0.7, "speaker-programs": 2.1}
+    for i in items:
+        i.update(there=i["key"] in there or there == ["all"], most=False, size=sizes.get(i["key"], i["size"]))
+        print(json.dumps(i))
+    sys.exit()
 
 
 def step(title, *lines):
@@ -15,35 +32,41 @@ def step(title, *lines):
 
 
 print("Graphics card: NVIDIA GeForce RTX 4070, 12 GB, driver 591")
-if how == "driver":
-    print("\nThe NVIDIA driver is too old: Ђ. Install it from https://www.nvidia.com/drivers and run setup again.", file=sys.stderr)
-    sys.exit(1)
-print(f"in {os.getcwd()}, token {os.environ.get('AUTOCAPTION_SETUP_TOKEN')!r}, input {sys.stdin.read()!r}")
-step("pywebview (the window)", "  Installs it for this Python. About 1 MB.", "  > py -m pip install --user pywebview")
+print(f"in {os.getcwd()}, {sys.argv[1:]}, token {os.environ.get('AUTOCAPTION_SETUP_TOKEN')!r}, input {sys.stdin.read()!r}")
 if how == "slow":
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
     print(f"processes {os.getpid()} {child.pid}")
     time.sleep(120)
-step("FFmpeg (reads and writes video)", *(["  Not done: winget, which installs programs, isn't on this PC. Install this "
-                                           "yourself from https://www.gyan.dev/ffmpeg/builds, or get App Installer from the "
-                                           "Microsoft Store. Then run setup again."] if how == "fail" else []))
-step("Models folder")
-step("Whisper environment", "  Python 3.12 with faster-whisper, audio-separator and NVIDIA's cuBLAS and cuDNN. Downloads about 2.2 GB.")
-step("Speaker environment")
-step("Whisper model (large-v3)", "  From https://huggingface.co/Systran/faster-whisper-large-v3 (MIT licence). Downloads 3.1 GB.")
-if how == "ready":
-    for i in range(101):
-        print(f"\r  model.bin: {i}%", end="", flush=True)
-        time.sleep(1 if i == 42 else 0.002)
-    print()
-    print("first file 1\nsecond file 1", end="\x1b[A", flush=True)
-    print("\rfirst file 2\n\r\x1b[2Ksecond file 2", flush=True)
-step("Speaker model (pyannote community-1)", *(["  Not done: no token was given."] if how == "speakers" else []))
-for title in ("Text model for Tidy-up", "Denoise model (Kim_Vocal_2)", "llama.cpp (runs the text model)", "Shortcut"):
-    step(title)
-step("Check", *(["  Not done: WebView2: Not installed. Run: winget install Microsoft.EdgeWebView2Runtime"] if how == "fail" else ["  ok"]))
-still = {"fail": "FFmpeg (reads and writes video), Check", "speakers": "Speaker model (pyannote community-1)"}.get(how)
+only = sys.argv[2].removeprefix("--only=").split(",")
+still = []
+for i in items[1:]:
+    if i["key"] not in only:
+        continue
+    step(i["title"], f"  Downloads something: {i['why']}.")
+    if i["key"] == "ffmpeg":
+        step("Models folder")
+    if i["key"] == "speech" and how == "ready":
+        for n in range(101):
+            print(f"\r  model.bin: {n}%", end="", flush=True)
+            time.sleep(1 if n == 42 else 0.002)
+        print()
+        print("first file 1\nsecond file 1", end="\x1b[A", flush=True)
+        print("\rfirst file 2\n\r\x1b[2Ksecond file 2", flush=True)
+    if i["key"] == "ffmpeg" and how == "fail":
+        print("  Not done: winget, which installs programs, isn't on this PC. Install this yourself from "
+              "https://www.gyan.dev/ffmpeg/builds, or get App Installer from the Microsoft Store. Then run setup again.")
+        still.append(i["title"])
+    if i["key"] == "speaker" and how == "speakers":
+        print("  Not done: Hugging Face didn't give the model. Check that you agreed to the terms on the model's page with the "
+              "same account, and that the token can read gated models.")
+        still.append(i["title"])
+step("Shortcut")
+if how == "fail":
+    step("Check", "  Not done: WebView2: Not installed. Run: winget install Microsoft.EdgeWebView2Runtime")
+    still.append("Check")
+else:
+    step("Check", "  ok")
 if still:
-    print(f"\nStill open: {still}. Run setup again to go on from here.")
+    print(f"\nStill open: {', '.join(still)}. Run setup again to go on from here.")
     sys.exit(1)
 print("\nAll set. Open AutoCaption with the AutoCaption shortcut in this folder.")

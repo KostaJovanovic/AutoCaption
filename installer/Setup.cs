@@ -1,6 +1,7 @@
-// AutoCaption-Setup.exe: unpacks the app into a folder and runs that folder's own setup.cmd --yes hidden, showing what it
-// prints. What gets installed, and how, is decided only in autocaption/setup.py. Built by installer/build.py with the
-// compiler that comes with Windows, which knows C# 5 and nothing newer.
+// AutoCaption-Setup.exe: unpacks the app into a folder, asks that folder's own setup.cmd what is missing (--check), and
+// runs it hidden for what the user ticks (--yes --only=...), showing what it prints. What there is to install, and how, is
+// decided only in autocaption/setup.py. Built by installer/build.py with the compiler that comes with Windows, which knows
+// C# 5 and nothing newer.
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -15,6 +16,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 namespace AutoCaption
@@ -94,6 +96,65 @@ namespace AutoCaption
                      primary ? hover ? Look.InkHover : Look.Ink : Look.Edge, Look.Px(1));
             TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, primary ? Look.Canvas : Look.Ink,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+        }
+    }
+
+    /// <summary>One of setup.py's items(), as its --check prints them.</summary>
+    sealed class Item
+    {
+        public string key { get; set; }
+        public string title { get; set; }
+        public string why { get; set; }
+        public double size { get; set; }        // GB
+        public string[] needs { get; set; }
+        public bool must { get; set; }
+        public bool most { get; set; }
+        public bool there { get; set; }
+
+        public static string Size(double gb)
+        {
+            return gb >= 1 ? gb.ToString("0.0") + " GB" : (gb * 1000).ToString("0") + " MB";
+        }
+    }
+
+    /// <summary>A row of the list: a tick box, what it is and what for, and its size.</summary>
+    sealed class Tick : CheckBox
+    {
+        public readonly Item Item;
+        readonly Font strong, body;
+
+        public Tick(Item item, Font strong, Font body)
+        {
+            Item = item;
+            this.strong = strong;
+            this.body = body;
+            Text = item.title + ", " + Amount() + ": " + item.why;     // for screen readers
+            Checked = true;
+            Enabled = !item.must;
+            Cursor = Cursors.Hand;
+        }
+
+        string Amount() { return (Item.most ? "up to " : "") + Item.Size(Item.size); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(Look.Canvas);
+            int side = Look.Px(18), ring = Look.Px(3), top = (Height - side) / 2;
+            if (Focused && ShowFocusCues)
+                Look.Box(g, new RectangleF(0, top - ring, side + 2 * ring, side + 2 * ring), Look.Px(6), Look.Canvas, Look.Blue, Look.Px(2));
+            Color fill = !Checked ? Look.Surface : Enabled ? Look.Ink : Look.Edge;
+            Look.Box(g, new RectangleF(ring, top, side, side), Look.Px(4), fill, Checked ? fill : Look.Edge, Look.Px(1));
+            if (Checked)
+                using (var pen = new Pen(Look.Surface, 2 * Look.Scale))
+                    g.DrawLines(pen, new[] { new PointF(ring + side * .24f, top + side * .52f), new PointF(ring + side * .43f, top + side * .70f),
+                                             new PointF(ring + side * .77f, top + side * .32f) });
+            const TextFormatFlags line = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
+            int x = side + 2 * ring + Look.Px(6), w = TextRenderer.MeasureText(Item.title, strong).Width,
+                size = TextRenderer.MeasureText(Amount(), body).Width;
+            TextRenderer.DrawText(g, Item.title, strong, new Rectangle(x, 0, w, Height), Look.Ink, line);
+            TextRenderer.DrawText(g, Item.why, body, new Rectangle(x + w, 0, Width - x - w - size, Height), Look.Muted, line);
+            TextRenderer.DrawText(g, Amount(), body, new Rectangle(Width - size, 0, size, Height), Look.Ink, line | TextFormatFlags.Right);
         }
     }
 
@@ -263,47 +324,42 @@ namespace AutoCaption
 
     class SetupWindow : Form
     {
-        // the titles setup.py prints, in its order (tests/test_setup.py compares them)
-        internal static readonly string[] Steps = {
-            "Getting ready",
-            "pywebview (the window)",
-            "FFmpeg (reads and writes video)",
-            "Models folder",
-            "Whisper environment",
-            "Speaker environment",
-            "Whisper model (large-v3)",
-            "Speaker model (pyannote community-1)",
-            "Text model for Tidy-up",
-            "Denoise model (Kim_Vocal_2)",
-            "llama.cpp (runs the text model)",
-            "Shortcut",
-            "Check",
-        };
-        const string SpeakerModel = "Speaker model (pyannote community-1)";
+        // the steps setup.py always ends with (tests/test_setup.py compares the titles)
+        static readonly string[] LastSteps = { "Shortcut", "Check" };
         const int Needed = 30, Roomy = 40;      // GB
-        const int W = 560, H = 440, Side = 32;
+        const double Unpacked = 1.5;            // on the disk it all takes about this much more than its download
+        const int NoPython = 3;                 // setup.cmd --check ends with it
+        const int W = 600, Side = 32, Inner = W - 2 * Side;
 
         // the tests give their own
-        internal static Func<Stream> AppFiles = () => Assembly.GetExecutingAssembly().GetManifestResourceStream("app.zip");
+        internal static Func<string, Stream> Resource = name => Assembly.GetExecutingAssembly().GetManifestResourceStream(name);
         internal static string[] LinkFolders = {
             Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
             Environment.GetFolderPath(Environment.SpecialFolder.Programs) };
 
-        internal readonly Panel Page1 = new Panel(), Page2 = new Panel();
+        internal readonly Panel Page1 = new Panel(), Page2 = new Panel(), ListPage = new Panel();
         internal readonly Field Folder, Token, Log;
-        internal readonly FlatButton InstallButton = new FlatButton("Install", true), Main = new FlatButton("", true),
-            Second = new FlatButton("Stop", false);
-        internal readonly Label Space, Message, Title, About, Ask;
+        internal readonly FlatButton Main = new FlatButton("", true);
+        internal readonly Label Space, Message, Title, About, Ask, Already, Total, ListMessage;
+        internal readonly List<Tick> Ticks = new List<Tick>();
+        readonly Panel rows = new Panel { AutoScroll = true };
+        readonly LinkLabel links;
+        internal readonly FlatButton next =new FlatButton("Continue", true), stop = new FlatButton("Stop", false),
+            back = new FlatButton("Back", false), download = new FlatButton("Download and install", true);
         readonly Bar bar = new Bar();
         readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 200 };
         readonly Stopwatch clock = new Stopwatch();
         readonly Font body = Look.Type("Segoe UI", 13.5f), strong = Look.Type("Segoe UI Semibold", 13.5f),
             big = Look.Type("Segoe UI Semibold", 21);
 
-        string folder, small = "", last;        // small: the folder they were told is short of space
+        string folder, models, last;            // models: the folder they go into
         internal Tree Running;
+        bool checking;                          // it runs setup.cmd --check
         Lines lines;
-        int step;
+        List<string> json;                      // what --check printed
+        List<Item> chosen, leftOut;
+        List<string> steps;
+        int step, high;                         // high: the window's height, as W is its width
         Dictionary<string, string> reasons;
         List<string> open;
         Action mainAction;
@@ -312,7 +368,8 @@ namespace AutoCaption
         {
             Text = "AutoCaption Setup";
             AutoScaleMode = AutoScaleMode.None;     // everything here is measured with Look.Px
-            ClientSize = new Size(Look.Px(W), Look.Px(H));
+            high = 280;
+            ClientSize = new Size(Look.Px(W), Look.Px(high));
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -320,42 +377,47 @@ namespace AutoCaption
             ForeColor = Look.Ink;
             Font = body;
             Icon = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);
-            Page1.Dock = Page2.Dock = DockStyle.Fill;
-            Page2.Visible = false;
-            Controls.Add(Page1);
-            Controls.Add(Page2);
+            foreach (var page in new[] { Page1, Page2, ListPage })
+            {
+                page.Dock = DockStyle.Fill;
+                page.Visible = page == Page1;
+                Controls.Add(page);
+            }
 
-            const int inner = W - 2 * Side, browse = 100;
-            Words(Page1, "Install AutoCaption", big, Look.Ink, 24, inner, 32);
-            Words(Page1, "It needs an NVIDIA graphics card and about " + Needed + " GB of disk space.", body, Look.Muted, 60, inner, 22);
-
-            Words(Page1, "Folder", strong, Look.Ink, 102, inner, 22);
+            const int browse = 100;
+            Words(Page1, "Install AutoCaption", big, Look.Ink, 24, Inner, 32);
+            Words(Page1, "It needs an NVIDIA graphics card and about " + Needed + " GB of disk space.", body, Look.Muted, 60, Inner, 22);
+            Words(Page1, "Folder", strong, Look.Ink, 102, Inner, 22);
             Folder = new Field("Folder", body);
-            Put(Page1, Folder, Side, 126, inner - browse - 8, 34);
+            Put(Page1, Folder, Side, 126, Inner - browse - 8, 34);
             var pick = new FlatButton("Browse…", false);
             Put(Page1, pick, W - Side - browse, 126, browse, 34);
-            Space = Words(Page1, "", body, Look.Muted, 166, inner, 22);
-
-            Words(Page1, "Hugging Face token (optional)", strong, Look.Ink, 210, inner, 22);
-            Token = new Field("Hugging Face token, optional", body);
-            Token.Box.UseSystemPasswordChar = true;
-            Put(Page1, Token, Side, 234, inner, 34);
-            Words(Page1, "Without it everything works except telling the speakers apart.", body, Look.Muted, 274, inner, 22);
-            var links = new LinkLabel { Font = body, ForeColor = Look.Muted, LinkColor = Look.Blue, ActiveLinkColor = Look.Ink,
-                                        VisitedLinkColor = Look.Blue, LinkBehavior = LinkBehavior.HoverUnderline,
-                                        Text = "To get one, agree to the model's terms, then make a token of the kind Read." };
-            links.Links.Clear();
-            Link(links, "agree to the model's terms", "https://huggingface.co/pyannote/speaker-diarization-community-1");
-            Link(links, "make a token", "https://huggingface.co/settings/tokens");
-            links.LinkClicked += (s, e) => Process.Start((string)e.Link.LinkData);
-            Put(Page1, links, Side - 1, 296, inner + 1, 22);
-
-            Message = Words(Page1, "", body, Look.Danger, H - 76, inner - 150, 44);
+            Space = Words(Page1, "", body, Look.Muted, 166, Inner, 22);
+            Message = Words(Page1, "", body, Look.Danger, high - 76, Inner - 150, 44);
             Message.TextAlign = ContentAlignment.MiddleLeft;
-            Put(Page1, InstallButton, W - Side - 134, H - 71, 134, 34);
+            Put(Page1, next, W - Side - 134, high - 71, 134, 34);
 
-            Title = Words(Page2, "", big, Look.Ink, 24, inner, 32);
-            About = Words(Page2, "", body, Look.Muted, 60, inner, 22);
+            Words(ListPage, "Missing on this PC", big, Look.Ink, 24, Inner, 32);
+            Already = Words(ListPage, "", body, Look.Muted, 60, Inner, 22);
+            ListPage.Controls.Add(rows);
+            Total = Words(ListPage, "", strong, Look.Ink, 0, Inner, 22);
+            ListMessage = Words(ListPage, "", body, Look.Danger, 0, Inner - 280, 44);
+            ListMessage.TextAlign = ContentAlignment.MiddleLeft;
+            links = new LinkLabel { Font = body, ForeColor = Look.Muted, LinkColor = Look.Blue, ActiveLinkColor = Look.Ink,
+                                    VisitedLinkColor = Look.Blue, LinkBehavior = LinkBehavior.HoverUnderline,
+                                    Text = "Agree to its terms, make a Hugging Face token (kind Read) and paste it here:" };
+            links.Links.Clear();
+            Link(links, "Agree to its terms", "https://huggingface.co/pyannote/speaker-diarization-community-1");
+            Link(links, "make a Hugging Face token", "https://huggingface.co/settings/tokens");
+            links.LinkClicked += (s, e) => Process.Start((string)e.Link.LinkData);
+            Token = new Field("Hugging Face token", body);
+            Token.Box.UseSystemPasswordChar = true;
+            Token.Box.TextChanged += delegate { ShowTotal(); };
+            rows.Controls.Add(links);
+            rows.Controls.Add(Token);
+
+            Title = Words(Page2, "", big, Look.Ink, 24, Inner, 32);
+            About = Words(Page2, "", body, Look.Muted, 60, Inner, 22);
             About.AutoEllipsis = true;
             Page2.Controls.Add(bar);
             Log = new Field("What setup prints", Look.Type("Consolas", 12));
@@ -364,23 +426,37 @@ namespace AutoCaption
             Log.Box.MaxLength = int.MaxValue;
             Page2.Controls.Add(Log);
             Ask = Words(Page2, "Stop setup? What is done stays, and running Setup again goes on from there.", body, Look.Ink,
-                        H - 76, inner - 210, 44);
+                        0, Inner - 210, 44);
             Ask.TextAlign = ContentAlignment.MiddleLeft;
-            Put(Page2, Second, W - Side - 188, H - 71, 86, 34);
+            Page2.Controls.Add(stop);
             Page2.Controls.Add(Main);
 
             Folder.Box.TextChanged += delegate { ShowSpace(); };
             Folder.Box.Text = UsualFolder();
-            AcceptButton = InstallButton;
+            AcceptButton = next;
             pick.Click += delegate
             {
                 string picked = FolderDialog.Pick(this);
                 if (picked != null) Folder.Box.Text = IsApp(picked) ? picked : Path.Combine(picked, "AutoCaption");
             };
-            InstallButton.Click += delegate { Install(); };
-            Second.Click += delegate { StopAndClose(); };
+            next.Click += delegate { Unpack(); };
+            back.Click += delegate { Show(Page1, 280, next); };
+            download.Click += delegate { Download(); };
+            stop.Click += delegate { StopAndClose(); };
             Main.Click += delegate { mainAction(); };
-            timer.Tick += delegate { Tick(); };
+            timer.Tick += delegate { Poll(); };
+        }
+
+        void Show(Panel page, int height, IButtonControl enter)
+        {
+            foreach (var p in new[] { Page1, Page2, ListPage }) p.Visible = p == page;
+            var screen = Screen.FromControl(this).WorkingArea;
+            int frame = Height - ClientSize.Height, before = Height;
+            high = Math.Min(height, (int)((screen.Height - frame) / Look.Scale));
+            ClientSize = new Size(Look.Px(W), Look.Px(high));
+            Top = Math.Max(screen.Top, Top - (Height - before) / 2);        // it grows from its middle
+            AcceptButton = enter;
+            ActiveControl = null;
         }
 
         static void Put(Control page, Control c, int x, int y, int w, int h)
@@ -423,11 +499,11 @@ namespace AutoCaption
         }
 
         /// <summary>Free GB on the folder's drive, or null when it can't be told.</summary>
-        static double? Free(string folder)
+        internal static Func<string, double?> Free = folder =>
         {
             try { return new DriveInfo(folder.Substring(0, 1)).AvailableFreeSpace / Math.Pow(2, 30); }
             catch (Exception) { return null; }
-        }
+        };
 
         internal static string UsualFolder()
         {
@@ -450,25 +526,18 @@ namespace AutoCaption
             string text = Folder.Box.Text.Trim();
             double? free = Regex.IsMatch(text, @"^[A-Za-z]:") ? Free(text) : null;
             Space.Text = free == null ? "" : string.Format("{0:0} GB free on {1}:", Math.Floor(free.Value), char.ToUpper(text[0]));
-            Say("", Look.Danger);
-            InstallButton.Text = "Install";
-            small = "";
+            Message.Text = "";
         }
 
-        void Say(string text, Color color)
-        {
-            Message.ForeColor = color;
-            Message.Text = text;
-        }
-
-        internal void Install()
+        /// <summary>Puts the app into the folder, so its own setup.cmd can say what is missing.</summary>
+        internal void Unpack()
         {
             try
             {
                 string text = Folder.Box.Text.Trim().Trim('"');
                 if (!Regex.IsMatch(text, @"^[A-Za-z]:\\"))
                 {
-                    Say(@"Type the whole path, for example D:\AutoCaption", Look.Danger);
+                    Message.Text = @"Type the whole path, for example D:\AutoCaption";
                     return;
                 }
                 folder = Path.GetFullPath(text);
@@ -479,35 +548,25 @@ namespace AutoCaption
                 if (folder.Length > 80 || folder.Contains(";"))
                 {
                     // inside it are paths of up to 180 letters, and Windows allows 260; Python's search path is split at ";"
-                    Say("Pick a folder with a shorter path and no ; in it.", Look.Danger);
+                    Message.Text = "Pick a folder with a shorter path and no ; in it.";
                     return;
                 }
                 if (Directory.Exists(Path.Combine(folder, ".git")))
                 {
-                    Say("This folder holds AutoCaption's source code. Pick another one.", Look.Danger);
+                    Message.Text = "This folder holds AutoCaption's source code. Pick another one.";
                     return;
                 }
-                double? free = Free(folder);
-                if (free < Needed && !Installed(folder) && small != folder)
-                {
-                    Folder.Box.Text = folder;
-                    small = folder;
-                    Say("There may not be enough space on this drive.", Look.Ink);
-                    InstallButton.Text = "Install anyway";
-                    return;
-                }
-                using (var files = AppFiles()) Unpack(files, folder);
+                using (var files = Resource("app.zip")) Unpack(files, folder);
                 Directory.CreateDirectory(Path.GetDirectoryName(Memory()));
                 File.WriteAllText(Memory(), folder);
             }
             catch (Exception e)
             {
-                Say(e is UnauthorizedAccessException ? "This folder can't be written to. Pick another one." : e.Message, Look.Danger);
+                Message.Text = e is UnauthorizedAccessException ? "This folder can't be written to. Pick another one." : e.Message;
                 return;
             }
-            Page1.Visible = false;
-            Page2.Visible = true;
-            Run();
+            Folder.Box.Text = folder;
+            CheckPC();
         }
 
         /// <summary>Puts the app's files in the folder, over older ones. Nothing else in it is touched.</summary>
@@ -522,6 +581,147 @@ namespace AutoCaption
                     using (var to = File.Create(path))
                         from.CopyTo(to);
                 }
+        }
+
+        // --- the list: what is missing ---
+
+        void CheckPC()
+        {
+            Show(Page2, 280, null);
+            checking = true;
+            steps = null;
+            json = new List<string>();
+            Title.Text = "Checking this PC";
+            About.Text = "Looking for what is already there.";
+            Start("--check", "");
+        }
+
+        void Checked(int code)
+        {
+            checking = false;
+            if (code != 0 && code != NoPython)
+            {
+                Title.Text = "AutoCaption can't be installed yet";
+                About.Text = last;
+                Footer(false, "Try again", CheckPC);
+                Main.Focus();
+                return;
+            }
+            models = folder;
+            if (code == NoPython)
+                using (var list = new StreamReader(Resource("items.txt")))      // the same list, from when this was built
+                    json = list.ReadToEnd().Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries).ToList();
+            var read = new JavaScriptSerializer();
+            var items = new List<Item>();
+            foreach (string line in json)
+            {
+                var item = read.Deserialize<Item>(line);
+                if (item.key != null) items.Add(item);
+                else models = (string)read.Deserialize<Dictionary<string, object>>(line)["models"];
+            }
+
+            foreach (var old in Ticks) old.Dispose();
+            Ticks.Clear();
+            foreach (var item in items.Where(i => !i.there))
+            {
+                var tick = new Tick(item, strong, body);
+                tick.CheckedChanged += delegate { Follow(tick); };
+                Ticks.Add(tick);
+                rows.Controls.Add(tick);
+            }
+            chosen = leftOut = new List<Item>();
+            if (Ticks.Count == 0)
+            {
+                Run();      // only the shortcut and the check
+                return;
+            }
+            Already.Text = code == NoPython ? "Python comes first. Anything else that turns out to be there is skipped."
+                : "Already there: " + string.Join(", ", items.Where(i => i.there).Select(i => i.title)) + ".";
+            Already.Height = Tall(Already) + Look.Px(2);
+            Show(ListPage, (int)Math.Ceiling((Already.Bottom + ArrangeRows()) / Look.Scale) + 12 + 124, download);
+            ArrangeRows();
+            ShowTotal();
+        }
+
+        static int Tall(Label label)
+        {
+            return TextRenderer.MeasureText(label.Text, label.Font, new Size(label.Width - Look.Px(6), 0),
+                                            TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height;
+        }
+
+        bool following;
+
+        /// <summary>Ticking one ticks what it needs; unticking one unticks what needs it.</summary>
+        void Follow(Tick changed)
+        {
+            if (following) return;
+            following = true;
+            for (bool more = true; more;)
+            {
+                more = false;
+                foreach (var one in Ticks.Where(t => t.Checked))
+                    foreach (var other in Ticks.Where(t => !t.Checked && one.Item.needs.Contains(t.Item.key)).ToList())
+                    {
+                        if (changed.Checked) other.Checked = true;
+                        else one.Checked = false;
+                        more = true;
+                    }
+            }
+            following = false;
+            ArrangeRows();
+            ShowTotal();
+        }
+
+        /// <summary>Puts the rows under each other, with the token under the speaker model. Gives their height together.</summary>
+        int ArrangeRows()
+        {
+            int y = Already.Bottom + Look.Px(12), tab = 0;
+            rows.SetBounds(Look.Px(Side - 3), y, Look.Px(Inner + 3), Look.Px(high - 124) - y);
+            bool token = Ticks.Any(t => t.Item.key == "speaker" && t.Checked);
+            links.Visible = Token.Visible = token;
+            int all = Ticks.Count * Look.Px(30) + (token ? Look.Px(74) : 0);
+            int w = rows.Width - (all > rows.Height ? SystemInformation.VerticalScrollBarWidth + Look.Px(6) : 0), indent = Look.Px(30);
+            y = rows.AutoScrollPosition.Y;
+            foreach (var tick in Ticks)
+            {
+                tick.SetBounds(0, y, w, Look.Px(30));
+                tick.TabIndex = tab++;
+                y += tick.Height;
+                if (!token || tick.Item.key != "speaker") continue;
+                links.SetBounds(indent - Look.Px(1), y, w - indent, Look.Px(22));
+                Token.SetBounds(indent, y + Look.Px(26), w - indent, Look.Px(34));
+                links.TabIndex = tab++;
+                Token.TabIndex = tab++;
+                y += Look.Px(74);
+            }
+            Total.Top = Look.Px(high - 110);
+            ListMessage.Top = Look.Px(high - 76);
+            Put(ListPage, back, W - Side - 170 - 8 - 76, high - 71, 76, 34);
+            Put(ListPage, download, W - Side - 170, high - 71, 170, 34);
+            return all;
+        }
+
+        void ShowTotal()
+        {
+            var ticked = Ticks.Where(t => t.Checked).Select(t => t.Item).ToList();
+            double gb = ticked.Sum(i => i.size);
+            double? free = Free(models);
+            Total.Text = (ticked.Any(i => i.most) ? "Up to " : "") + Item.Size(gb) + " to download"
+                + (free == null ? "" : ", " + Item.Size(free.Value) + " free on " + char.ToUpper(models[0]) + ":");
+            ListMessage.Text = free < gb * Unpacked ? "Not enough space: it takes about " + Item.Size(gb * Unpacked) + "." : "";
+        }
+
+        internal void Download()
+        {
+            chosen = Ticks.Where(t => t.Checked).Select(t => t.Item).ToList();
+            leftOut = Ticks.Where(t => !t.Checked).Select(t => t.Item).ToList();
+            if (chosen.Any(i => i.key == "speaker") && Token.Box.Text.Trim() == "")
+            {
+                ListMessage.Text = "Paste the token, or untick the speaker model.";
+                Token.Box.Focus();
+                return;
+            }
+            Run();
         }
 
         // --- page 2: setup runs ---
@@ -545,60 +745,82 @@ namespace AutoCaption
 
         void Run()
         {
-            lines = new Lines();
+            Show(Page2, Math.Max(high, 440), null);
             reasons = new Dictionary<string, string>();
             open = new List<string>();
-            last = "";
+            steps = new List<string> { chosen.Any(i => i.key == "python") ? "Python" : "Getting ready" };
+            steps.AddRange(chosen.Where(i => i.key != "python").Select(i => i.title));
+            steps.AddRange(LastSteps);
             step = 0;
             Log.Box.Clear();
-            ActiveControl = null;
             clock.Restart();
             ShowStep();
+            Start("--yes --only=" + string.Join(",", chosen.Select(i => i.key)),
+                  chosen.Any(i => i.key == "speaker") ? Token.Box.Text.Trim() : "");
+        }
+
+        /// <summary>Starts setup.cmd; Checked() or Finish() gets its exit code.</summary>
+        void Start(string args, string token)
+        {
+            lines = new Lines();
+            last = "";
             Footer(false, null, null);
-            try { Running = new Tree(Command(folder, "--yes", Token.Box.Text.Trim())); }
+            try { Running = new Tree(Command(folder, args, token)); }
             catch (Exception e)
             {
                 last = e.Message;
-                Finish(1);
+                Ended(1);
                 return;
             }
             SetThreadExecutionState(0x80000001);        // the PC shouldn't fall asleep in the middle of it
             timer.Start();
         }
 
-        void Tick()
+        void Poll()
         {
             int? code = Running.Ended();                // asked first, so its last words are still read
             lines.Add(Running.Take(), Read);
             if (code != null) lines.Add("\n", Read);
-            ShowLog();
-            if (code == null) ShowStep();
-            else Finish(code.Value);
+            if (!checking) ShowLog();
+            if (code != null) Ended(code.Value);
+            else if (!checking) ShowStep();
+        }
+
+        void Ended(int code)
+        {
+            timer.Stop();
+            SetThreadExecutionState(0x80000000);
+            if (Running != null) Running.Stop();
+            Running = null;
+            if (checking) Checked(code);
+            else Finish(code);
         }
 
         /// <summary>One whole line that setup printed.</summary>
         void Read(string line)
         {
+            if (checking && line.StartsWith("{")) json.Add(line);
             if (line.Trim() != "") last = line.Trim();
-            int i = Array.IndexOf(Steps, line);
+            if (checking) return;
+            int i = steps.IndexOf(line);
             if (i > step)
             {
                 step = i;
                 clock.Restart();
             }
             var said = Regex.Match(line, "^  Not done: (.+)");
-            if (said.Success) reasons[Steps[step]] = said.Groups[1].Value;
+            if (said.Success) reasons[steps[step]] = said.Groups[1].Value;
             said = Regex.Match(line, @"^Still open: (.+?)\. Run setup");
             if (said.Success) open = said.Groups[1].Value.Split(new[] { ", " }, StringSplitOptions.None).ToList();
         }
 
         void ShowStep()
         {
-            Title.Text = Steps[step];
+            Title.Text = steps[step];
             string time = clock.Elapsed.ToString(clock.Elapsed.TotalHours >= 1 ? @"h\:mm\:ss" : @"m\:ss");
-            About.Text = "Step " + (step + 1) + " of " + Steps.Length + ", " + time + " so far";
-            bar.Value = (float)step / Steps.Length;
-            bar.AccessibleName = "Step " + (step + 1) + " of " + Steps.Length;
+            bar.AccessibleName = "Step " + (step + 1) + " of " + steps.Count;
+            About.Text = bar.AccessibleName + ", " + time + " so far";
+            bar.Value = (float)step / steps.Count;
         }
 
         void ShowLog()
@@ -615,11 +837,7 @@ namespace AutoCaption
 
         void Finish(int code)
         {
-            timer.Stop();
-            SetThreadExecutionState(0x80000000);
-            if (Running != null) Running.Stop();
-            Running = null;
-            bool speakersOpen = open.Count == 1 && open[0] == SpeakerModel;
+            bool speakersOpen = open.Count == 1 && chosen.Any(i => i.key == "speaker" && i.title == open[0]);
             string link = Path.Combine(folder, "AutoCaption.lnk");
             if (code == 0 || speakersOpen)
             {
@@ -630,9 +848,12 @@ namespace AutoCaption
                     foreach (string to in LinkFolders) File.Copy(link, Path.Combine(to, "AutoCaption.lnk"), true);
                 }
                 catch (Exception) { About.Text = "To open it later, use the AutoCaption shortcut in " + folder + "."; }
+                if (chosen.Count + leftOut.Count == 0) About.Text = "Nothing was missing. " + About.Text;
                 if (speakersOpen)
-                    About.Text = (Token.Box.Text.Trim() != "" && reasons.ContainsKey(SpeakerModel) ? reasons[SpeakerModel]
-                        : "It doesn't tell the speakers apart yet.") + " To add that, run this Setup again with a Hugging Face token.";
+                    About.Text = "It doesn't tell the speakers apart yet. "
+                        + (reasons.ContainsKey(open[0]) ? reasons[open[0]] + " " : "") + "Then run this Setup again.";
+                if (leftOut.Count > 0)
+                    About.Text += "\nLeft out: " + string.Join(", ", leftOut.Select(i => i.title)) + ". To add them, run this Setup again.";
                 // through Explorer, which knows the PATH that the installers have just changed
                 Footer(false, "Open AutoCaption", delegate
                 {
@@ -647,14 +868,13 @@ namespace AutoCaption
                     open.Select(o => reasons.ContainsKey(o) ? o + ": " + reasons[o] : o));
                 Footer(false, "Try again", Run);
             }
-            Arrange();
             Main.Focus();
         }
 
         /// <summary>The row under the log. ask: the question with Stop. main: the main button's text, or null for none.</summary>
         void Footer(bool ask, string main, Action action)
         {
-            Ask.Visible = Second.Visible = ask;
+            Ask.Visible = stop.Visible = ask;
             Main.Visible = main != null;
             Main.Text = main ?? "";
             mainAction = action;
@@ -664,21 +884,21 @@ namespace AutoCaption
 
         void Arrange()
         {
-            const int inner = W - 2 * Side;
-            int text = TextRenderer.MeasureText(About.Text, About.Font, new Size(About.Width - Look.Px(6), 0),
-                                                TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height;
-            About.Height = Math.Min(text + Look.Px(2), Look.Px(150));
+            About.Height = Math.Min(Tall(About) + Look.Px(2), Look.Px(150));
             int y = About.Bottom + Look.Px(12);
-            bar.Visible = mainAction == null || Running != null;
+            Log.Visible = steps != null;
+            bar.Visible = steps != null && (mainAction == null || Running != null);
             if (bar.Visible)
             {
-                bar.SetBounds(Look.Px(Side), y, Look.Px(inner), Look.Px(6));
+                bar.SetBounds(Look.Px(Side), y, Look.Px(Inner), Look.Px(6));
                 y = bar.Bottom + Look.Px(16);
             }
-            Log.SetBounds(Look.Px(Side), y, Look.Px(inner), Look.Px(Main.Visible ? H - 88 : H - Side) - y);
+            Log.SetBounds(Look.Px(Side), y, Look.Px(Inner), Look.Px(Main.Visible ? high - 88 : high - Side) - y);
             Log.Box.ScrollToCaret();
             int w = Ask.Visible ? 86 : 160;
-            Put(Page2, Main, W - Side - w, H - 71, w, 34);
+            Ask.Top = Look.Px(high - 76);
+            Put(Page2, stop, W - Side - 188, high - 71, 86, 34);
+            Put(Page2, Main, W - Side - w, high - 71, w, 34);
         }
 
         // --- closing ---
@@ -687,8 +907,9 @@ namespace AutoCaption
         {
             base.OnFormClosing(e);
             if (Running == null) return;
-            if (e.CloseReason != CloseReason.UserClosing)       // Windows shuts down
+            if (checking || e.CloseReason != CloseReason.UserClosing)       // nothing to lose yet, or Windows shuts down
             {
+                timer.Stop();
                 Running.Stop();
                 return;
             }

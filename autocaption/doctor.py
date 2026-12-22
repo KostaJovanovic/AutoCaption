@@ -91,9 +91,9 @@ def checks(s):
         f"Not found: {folder}. Set it in Settings → Models, or run: autocaption settings models=<folder>")
     speech, text = config.whisper_models(s), config.llm_models(s)
     for name, models, usual, todo, needed in (
-            ("Speech models", speech, s["whisper_model"], "None found. Run setup.cmd to download one. (A model is a "
+            ("Speech models", speech, s["whisper_model"], "None found. Run setup again to download one. (A model is a "
              "folder with a model.bin and its vocabulary, in faster-whisper format, in the models folder.)", True),
-            ("Text models", text, s["llm_model"], "None found, so there is no Tidy-up. Run setup.cmd to download one. "
+            ("Text models", text, s["llm_model"], "None found, so there is no Tidy-up. Run setup again to download one. "
              "(A model is a .gguf file in the models folder.)", False)):
         try:
             usual = models and config.find_model(models, usual)
@@ -106,12 +106,12 @@ def checks(s):
         path = config.runtime(s, key)
         version, *missing = (_first_line(path, "-c", PACKAGES, *packages) or "").split() or [None]
         add(label, version and not missing, f"{version} ({path})",
-            f"{', '.join(missing)} missing in {path}. Run setup.cmd to install it."
-            if version else f"Doesn't start: {path}. Run setup.cmd, or set it in Settings → Runtimes.")
+            f"{', '.join(missing)} missing in {path}. Run setup again to install it."
+            if version else f"Doesn't start: {path}. Run setup again, or set it in Settings → Runtimes.")
     for r in config.status(s):
         if r["key"] in ("pyannote", "llama_server"):
             add(r["label"], r["found"], r["path"],
-                f"Not found: {r['path']}. Run setup.cmd, or set it in Settings → Runtimes."
+                f"Not found: {r['path']}. Run setup again, or set it in Settings → Runtimes."
                 + (" Only the Tidy-up needs it." if r["key"] == "llama_server" else ""), needed=r["key"] == "pyannote")
 
     if panels.ae_folders():
