@@ -7,10 +7,10 @@
   /* ---------- The page: what only the app has goes, what only the website has comes ---------- */
   ['#b-transcribe', '#b-tidy', '#b-ae', '#b-settings', '.top .sep', '.winbtns', '.recent', '#p-export .note'].forEach(s => { at(s).hidden = true; });
   at('#b-export').disabled = true;        // until app.js looks after it
-  at('#b-open').dataset.tip ='Open a transcript or its video';
+  at('#b-open').dataset.tip ='Open a transcript, or its video or audio';
   at('#b-open2').dataset.tip = 'Pick the files';
   at('#ex-go').dataset.tip = 'Download the ticked files';
-  at('#drop p').textContent = 'Drop the transcript and its video';
+  at('#drop p').textContent = 'Drop the transcript and its video or audio';
   at('#drop small').innerHTML = 'The transcript’s name ends in <b>.autocaption.json</b>. Nothing is uploaded.';
   at('#drop').insertAdjacentHTML('beforeend', '<p id="web-note" role="status"></p>');
   at('#b-export').insertAdjacentHTML('afterend', '<button class="btn primary" id="b-save" data-tip="Download the corrected transcript" data-key="Ctrl+S" disabled><svg class="i"><use href="#i-export"/></svg>Download transcript</button>');
@@ -55,7 +55,7 @@
     const film = files.find(f => /^(video|audio)\//.test(f.type)) || files.find(f => !isJson(f) && !f.type.startsWith('text/'));
     if (json) given.json = json;
     if (film) given.media = film;
-    if (!json && !film) toast(`${files[0].name} is neither a transcript nor a video`, 5000);
+    if (!json && !film) toast(`${files[0].name} isn’t a transcript, a video or audio`, 5000);
     note();
     taking = taking.then(use);
   }
@@ -80,7 +80,8 @@
     if (address) URL.revokeObjectURL(address);
     media = file; address = file && URL.createObjectURL(file);
   }
-  const isVideo = () => !!media && !media.type.startsWith('audio/');
+  // by the name too: browsers call an .ogg video, and don't know every kind of sound file (the endings are those of gui.py)
+  const isVideo = () => !!media && !media.type.startsWith('audio/') && !/\.(mp3|wav|m4a|aac|flac|ogg|opus|wma|aiff|amr)$/i.test(media.name);
   function note() {
     at('#web-note').textContent = state === 'failed' ? CANT_LOAD : given.json ? `Opening ${given.json.name}…`
       : given.media ? `${given.media.name} is here. Its transcript is missing: the file that ends in .autocaption.json.`
@@ -103,7 +104,7 @@
       const r = await ask('open', f.json);
       setMedia(f.media || (media?.name === r.media ? media : null));
       wanted = r.media;
-      at('#web-add span').textContent = wanted ? `Add ${wanted}` : 'Add the video';
+      at('#web-add span').textContent = wanted ? `Add ${wanted}` : 'Add the video or audio';
       return { ...r, path: f, name: `${r.stem}.autocaption.json`, video: isVideo(), tracks: [], playable: true };
     },
     play_url() { at('#web-add').hidden = !!media; return address; },
@@ -115,7 +116,7 @@
   };
   window.pywebview = { api: new Proxy(own, { get: (o, name) => o[name] || ((...args) => ask(name, ...args)) }) };
   window.AC_WEB = {
-    cantPlay: () => media ? `This browser can’t play ${media.name}. Editing still works.` : `Add ${wanted || 'the video'} to play it.`,
+    cantPlay: () => media ? `This browser can’t play ${media.name}. Editing still works.` : `Add ${wanted || 'the video or audio'} to play it.`,
     changed() { at('#b-save').disabled = !S.view; },
   };
 

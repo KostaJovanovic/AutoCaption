@@ -14,6 +14,7 @@ ff("-f", "lavfi", "-i", "testsrc2=s=640x360:r=25:d=60", "-f", "lavfi", "-i", "si
 ff("-i", str(DIR / "talk.mp4"), "-t", "3", "-c:v", "prores_ks", "-c:a", "aac", str(DIR / "talk.mov"))
 ff("-i", str(DIR / "talk.mp4"), "-t", "3", "-c:v", "mpeg4", "-c:a", "mp3", str(DIR / "talk.avi"))
 ff("-i", str(DIR / "talk.mp4"), "-vn", "-b:a", "24k", str(DIR / "talk.m4a"))
+ff("-i", str(DIR / "talk.mp4"), "-vn", "-c:a", "libvorbis", str(DIR / "talk.ogg"))
 t = make(DIR / "talk.mp4", 12)
 t["suggestions"] = [{"id": f"G{i}", **g} for i, g in enumerate(suggest(t), 1)]
 t["next_suggestion"], t["not known"] = 5, {"kept": [1.0, "Šta?"]}
@@ -210,7 +211,7 @@ try {
   for (const [name, says] of [['odd.autocaption.json', 'odd.autocaption.json is damaged and can\'t be read. Ask for the file again.'],
     ['newer.autocaption.json', 'newer.autocaption.json was saved by a newer AutoCaption. Update AutoCaption to open it.'],
     ['talk.captions.json', 'talk.captions.json isn\'t a transcript. That is the file that ends in .autocaption.json.'],
-    ['notes.txt', 'notes.txt is neither a transcript nor a video']]) {
+    ['notes.txt', 'notes.txt isn’t a transcript, a video or audio']]) {
     await clearToasts(); await drop(name); await until('document.querySelector(".toast")'); ok(name, await toasts(), [says]);
   }
   ok('the open one can still be edited', [await js(`document.querySelector('#work').inert`), await js('!!S.view')], [false, true]);
@@ -218,6 +219,9 @@ try {
   ok('a video the browser can\'t play', [await toasts(), await js('S.file.failed')], [['This browser can’t play talk.avi. Editing still works.'], true]); await shot('web-cant-play');
   await clearToasts(); await drop('talk.mov'); await until('document.querySelector(".toast.stay")'); ok('one it can only hear, or not play', /^This browser can’t (show the picture of|play) talk\.mov/.test((await toasts())[0]) || await toasts()); console.log('      ProRes:', await toasts());
   await clearToasts(); await drop('talk.m4a'); await until('player === sound && player.readyState >= 2'); ok('only the sound: no picture', await js(`[document.querySelector('#video').checkVisibility(), document.querySelector('#web-add').hidden]`), [false, true]);
+  await drop('talk.mp4'); await until('player === video && player.readyState >= 2');
+  await clearToasts(); await drop(TALK, 'talk.ogg'); await until('player === sound && player.readyState >= 2'); await quiet();
+  ok('a Transcript with its sound, of a kind that browsers call video', [(await toasts()).filter(t => t.includes('can’t')), await js(`document.querySelector('#video').checkVisibility()`)], [[], false]);
   await drop('talk.mp4'); await until('player === video && player.readyState >= 2');
 
   // ---- without the browser's storage
