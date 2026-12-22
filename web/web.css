@@ -1,0 +1,23 @@
+/* The website, on top of ui/app.css: the few parts the app doesn't have, and windows narrower than the app's */
+
+.top { app-region: none; padding-right: 0.75rem; }
+.drop small b { font: 12.5px var(--mono); color: var(--ink); }
+.drop small { text-wrap: balance; }
+/* app.css leaves only the icons in a narrow window, and Export has the same one */
+.top #b-save.btn { padding: 0 0.8rem; font-size: 14px; gap: 0.45rem; }
+.drop #web-note { min-height: 1.45em; font-size: 14px; font-weight: 400; overflow-wrap: anywhere; }
+#web-add { aspect-ratio: 16 / 9; border-radius: 10px; background: var(--sunken); display: grid; place-items: center; padding: 1rem; }
+#web-add .btn { max-width: 100%; }
+#web-add span { overflow: hidden; text-overflow: ellipsis; }
+
+/* too narrow for two columns: the video and the speakers go above the Lines */
+@media (max-width: 700px) {
+  .fname { flex: 0 1 auto; min-width: 0; }
+  .start { padding: 1rem 1rem 2rem; }
+  .drop { padding: 2.5rem 1rem; }
+  .work { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .side { max-height: 46vh; border-right: 0; border-bottom: 1px solid var(--line); }
+  .video, #web-add { aspect-ratio: auto; height: 26vh; }
+  .etools { flex-wrap: wrap; }
+}
+@media (max-width: 500px) { .fname { display: none; } }

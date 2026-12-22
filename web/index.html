@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AutoCaption</title>
+<meta name="description" content="Correct an AutoCaption transcript in the browser, next to its video. Nothing is uploaded.">
+</head>
+<body>
+<noscript>AutoCaption needs JavaScript.</noscript>
+<script>
+// The app's own page (ui/), with web.js in the place of its Python side
+fetch('../ui/index.html').then(r => { if (!r.ok) throw r.status; return r.text(); }).then(page => {
+  page = page.replace('href="app.css">', 'href="../ui/app.css">\n<link rel="stylesheet" href="web.css">\n<link rel="icon" href="../ui/icon.svg">')
+    .replace('src="bars.js"', 'src="../ui/bars.js"')
+    .replace('<script src="app.js">', '<script src="web.js"><\/script>\n<script src="../ui/app.js">');
+  document.open(); document.write(page); document.close();
+}).catch(() => { document.body.textContent = 'AutoCaption couldn’t load. Check the connection, then reload the page.'; });
+</script>
+</body>
+</html>

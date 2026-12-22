@@ -158,6 +158,30 @@ class Window(unittest.TestCase):
         v = api.set_text("L1", "mine too")
         self.assertEqual((v["speakers"][0]["name"], len(api._undo)), ("Ana", 1))
 
+    def test_a_transcript_put_there_by_hand_gets_new_captions(self):
+        def put(text):              # over the old one, as after correcting it on the website
+            t = T.load(self.media)
+            T.set_text(t, "L1", text)
+            time.sleep(0.02)
+            T.save(self.media, t)
+        rows = lambda: json.loads(C.path_for(self.media).read_text())["captions"][0]["rows"]
+        self.transcribed("one two")
+        put("one corrected")
+        self.assertEqual(rows(), ["one two"])
+        api = self.opened()
+        self.assertEqual(rows(), ["one corrected"])
+        put("one more")                                     # while it is open
+        self.assertEqual((api._sync(), rows()), (True, ["one more"]))
+        with mock.patch.object(gui.C, "write") as write:    # nothing is newer
+            api.open(str(self.media))
+        write.assert_not_called()
+        C.path_for(self.media).unlink()
+        with mock.patch.object(gui.C, "write", side_effect=PermissionError(13, "Permission denied")):
+            self.assertIsNotNone(api.open(str(self.media))["view"])
+        self.assertIn("Permission denied", (config.DATA / "autocaption.log").read_text("utf-8"))
+        api.open(str(self.media))
+        self.assertEqual(rows(), ["one more"])
+
     def test_open_says_what_is_wrong_with_the_transcript(self):
         (self.dir / "v.mov").write_bytes(b"")
         self.transcribed("talk", self.dir / "v.mov")

@@ -5,7 +5,6 @@ While it is open it also serves MCP at http://127.0.0.1:<mcp_port>/mcp?key=… (
 second, private local address."""
 import copy
 import ctypes
-import difflib
 import hashlib
 import json
 import logging
@@ -29,9 +28,9 @@ except ImportError:
 
 from . import captions as C, config, export as E, mcpserver, media as M, panels, tidy, transcribe, transcript as T
 from .config import APP, Problem
+from .view import UNDO_STEPS, Edits, _track, view
 
 UI = APP / "ui"
-UNDO_STEPS = 50
 VIDEO_TYPES = ("Video and audio (*.mp4;*.mov;*.mkv;*.avi;*.webm;*.m4v;*.mxf;*.mts;*.wmv;*.mp3;*.wav;*.m4a;*.aac;*.flac;"
                "*.ogg;*.opus;*.wma;*.aiff;*.aif;*.ac3;*.amr;*.ape)", "All files (*.*)")
 
@@ -97,63 +96,9 @@ class _Media(BaseHTTPRequestHandler):
         pass
 
 
-# --- what the page sees of a Transcript -------------------------------------------------------------------------
-
-def _diff(old, new):
-    a, b = old.split(), new.split()
-    out = []
-    for op, a1, a2, b1, b2 in difflib.SequenceMatcher(a=a, b=b, autojunk=False).get_opcodes():
-        if op == "equal":
-            out.append(["eq", " ".join(a[a1:a2])])
-        else:
-            if a2 > a1:
-                out.append(["del", " ".join(a[a1:a2])])
-            if b2 > b1:
-                out.append(["ins", " ".join(b[b1:b2])])
-    return out
-
-
-def _track(t):
-    """The sound track a Transcript was made from, or None when it is the first one."""
-    n = t.get("options", {}).get("track")
-    return n if isinstance(n, int) and n > 1 else None
-
-
-def view(t, s):
-    order = list(t["speakers"])
-    sugg_for = {g["line"]: g for g in t["suggestions"] if g["kind"] == "text"}
-    lines = []
-    for line in t["lines"]:
-        g = sugg_for.get(line["id"])
-        stale = g and g["base"] != T.text(line)
-        lines.append({"id": line["id"], "spk": line["speaker"], "s": T.start(line), "e": T.end(line),
-                      "words": [[w["w"], w["s"], w["e"], T.level(w, s)] for w in line["words"]],
-                      "marked": T.marked(line, s), "heard": line.get("as_heard"),
-                      "sug": None if not g or stale else {"id": g["id"], "diff": _diff(g["base"], g["text"])}})
-    starts = {line["id"]: T.start(line) for line in t["lines"]}
-    suggs = []
-    for g in t["suggestions"]:
-        if g["kind"] == "text":
-            if g["line"] in starts:
-                suggs.append({"id": g["id"], "kind": "text", "line": g["line"], "at": starts[g["line"]],
-                              "diff": _diff(g["base"], g["text"])})
-        elif g["speaker"] in t["speakers"]:
-            suggs.append({"id": g["id"], "kind": "speaker", "speaker": g["speaker"], "name": g["name"],
-                          "gender": g.get("gender"), "quote": g.get("quote", ""),
-                          "from": T.speaker_name(t, g["speaker"])})
-    count = {}
-    for line in t["lines"]:
-        count[line["speaker"]] = count.get(line["speaker"], 0) + 1
-    return {"lines": lines, "suggestions": suggs, "style": t.get("style") or s["style"],
-            "language": t.get("language"), "script": T.script_of(t), "hint": t.get("options", {}).get("hint", ""),
-            "track": _track(t),
-            "speakers": [{"id": k, "name": v["name"], "gender": v.get("gender"), "n": count.get(k, 0),
-                          "c": order.index(k) % 8 + 1} for k, v in t["speakers"].items()]}
-
-
 # --- the bridge the page calls (window.pywebview.api.*) ----------------------------------------------------------
 
-class Api:
+class Api(Edits):
     def __init__(self):
         self._window = None
         self._hwnd = 0
@@ -258,7 +203,19 @@ class Api:
         self._mtime = m
         self._undo.clear()
         self._redo.clear()
+        self._refresh_captions(self._media, self._t)
         return True
+
+    def _refresh_captions(self, media, t):
+        """Write the captions file again when the Transcript is newer: one corrected on the website was put over the old
+        one by hand, and the After Effects panel reads only the captions file. A failure is no reason not to open it."""
+        try:
+            with config.edit_lock():
+                p = C.path_for(media)
+                if not p.exists() or p.stat().st_mtime_ns < T.path_for(media).stat().st_mtime_ns:
+                    C.write(media, t, self._s())
+        except Exception:
+            config.log(f"The captions of {media} weren't brought up to date: {traceback.format_exc()}")
 
     def _watch(self):
         while True:
@@ -369,6 +326,8 @@ class Api:
             v = t and {**view(t, s), "undo": False, "redo": False}
             # only now that nothing can fail: the page stays on the old file then, and its edits must go there
             self._media, self._t, self._undo, self._redo, self._mtime = media, t, [], [], mtime
+            if t:
+                self._refresh_captions(media, t)
         config.remember(media)
         return {"path": str(media), "name": media.name, "stem": media.stem, "ext": media.suffix.lower(),
                 "duration": info["duration"], "video": bool(info["video"]), "tracks": info["tracks"],
@@ -479,52 +438,7 @@ class Api:
             self._stop = True
         config.stop_children(self._worker.ident)
 
-    # editing
-    def set_text(self, line, text):
-        return self._edit(lambda t: T.set_text(t, line, text))
-
-    def split(self, line, at):
-        return self._edit(lambda t: T.split(t, line, at))
-
-    def merge(self, line):
-        return self._edit(lambda t: T.merge(t, line))
-
-    def confirm(self, line):
-        return self._edit(lambda t: T.confirm(t, line))
-
-    def assign(self, lines, sid):
-        def fn(t):
-            ids = {line["id"] for line in t["lines"]}.intersection(lines)       # some may be gone since they were picked
-            if ids:
-                T.assign(t, ids, T.add_speaker(t) if sid == "new" else sid)
-        return self._edit(fn)
-
-    def rename(self, sid, name):
-        return self._edit(lambda t: T.rename(t, sid, name))
-
-    def merge_speakers(self, src, dst):
-        return self._edit(lambda t: T.merge_speakers(t, src, dst))
-
-    def to_script(self, to):
-        return self._edit(lambda t: T.to_script(t, to))
-
-    def accept(self, gid):
-        return self._edit(lambda t: T.accept(t, gid))
-
-    def reject(self, gid):
-        return self._edit(lambda t: T.reject(t, gid))
-
-    def accept_all(self):
-        return self._edit(lambda t: [T.accept(t, g["id"]) for g in list(t["suggestions"])])
-
-    def reject_all(self):
-        return self._edit(lambda t: t.update(suggestions=[]))
-
-    def replace(self, find, repl, match_case=False):
-        counts = {}
-        v = self._edit(lambda t: counts.update(T.replace_all(t, find, repl, match_case)))
-        return {"view": v, **counts}
-
+    # editing (the edits themselves are in view.Edits)
     def undo(self):
         return self._step(self._undo, self._redo)
 

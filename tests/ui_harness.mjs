@@ -10,7 +10,8 @@ const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const SHOTS = join(APP, 'cache/headless/new');
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-const SERVER = String.raw`
+// for the servers: Transcripts and videos to work with
+export const MAKE = String.raw`
 import json, os, queue, subprocess, sys, threading, time
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -51,7 +52,9 @@ def suggest(t):
            ((2, "So where did it all start?"), (6, "The first drawings were made by hand."))]
     out.append(dict(kind="text", line=ls[4]["id"], base="They got one in too weeks.", text="They got one within two weeks."))
     return out + [dict(kind="speaker", speaker="S2", name="Ana", gender="female", quote="Thanks, Ana, for having us.")]
+`;
 
+const SERVER = MAKE + String.raw`
 
 def talk(name="talk", n=12):
     media = DIR / f"{name}.mp4"
@@ -281,17 +284,27 @@ const BRIDGE = `
 const VK = { Escape: 27, Enter: 13, F8: 119, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Tab: 9, End: 35, Home: 36,
              Backspace: 8, Delete: 46, ' ': 32, ',': 188 };
 
-export async function open({ width = 1360, height = 880 } = {}) {
+export async function open(size) {
+  const ed = await browser(SERVER, BRIDGE, size), { js, until, quiet, rpc, media, cdp, url } = ed;
+  const reload = async () => { await cdp('Page.navigate', { url }); await until('typeof S === "object" && !!S.init'); await sleep(300); };
+  try { await reload(); } catch (e) { await ed.close(); throw e; }
+  return { ...ed, reload, feed: (...e) => rpc('_feed', ...e),
+           load: async name => { await js(`openFile(${JSON.stringify(media + '/' + name)})`); await sleep(355); await quiet(); } };
+}
+
+// Edge, with tools to drive it, and a Python server: its code gets a folder for media (as argv[1]) and prints its port.
+// `script` runs in each page before the page's own scripts, and must set window.busy.
+export async function browser(python, script, { width = 1360, height = 880, args = [] } = {}) {
   mkdirSync(SHOTS, { recursive: true });
   const dir = mkdtempSync(join(APP, 'cache/ui-test-'));      // not in %TEMP%: C: can stall for seconds when memory is short
   const media = dir.replace(/\\/g, '/') + '/media';
   mkdirSync(media);
-  const server = spawn('py', ['-3.14', '-u', '-c', SERVER, media], { cwd: APP, stdio: ['ignore', 'pipe', 'inherit'],
+  const server = spawn('py', ['-3.14', '-u', '-c', python, media], { cwd: APP, stdio: ['ignore', 'pipe', 'inherit'],
     env: { ...process.env, AUTOCAPTION_DATA: join(dir, 'data') } });
   const port = await new Promise((r, no) => { server.stdout.once('data', d => r(+String(d))); server.once('exit', () => no(new Error('the server ended'))); });
   const profile = join(dir, 'profile');
   const edge = spawn(EDGE, ['--headless=new', '--remote-debugging-port=0', '--no-first-run', '--mute-audio', '--disable-gpu',
-    '--autoplay-policy=no-user-gesture-required', '--user-data-dir=' + profile, 'about:blank'], { stdio: 'ignore' });
+    '--autoplay-policy=no-user-gesture-required', '--user-data-dir=' + profile, ...args, 'about:blank'], { stdio: 'ignore' });
   const kill = p => spawnSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { stdio: 'ignore' });
   const close = async () => {
     kill(edge); kill(server); await sleep(500);
@@ -342,15 +355,12 @@ export async function open({ width = 1360, height = 880 } = {}) {
     const shot = async name => writeFileSync(join(SHOTS, name + '.png'), Buffer.from((await cdp('Page.captureScreenshot')).data, 'base64'));
     const size = (w, h) => cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
     const rpc = (name, ...args) => js(`rpc(${JSON.stringify(name)}, ...${JSON.stringify(args)})`);
-    const reload = async () => { await cdp('Page.navigate', { url: `http://127.0.0.1:${port}/` }); await until('typeof S === "object" && !!S.init'); await sleep(300); };
     await cdp('Runtime.enable'); await cdp('Page.enable'); await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
     await size(width, height);
-    await cdp('Page.addScriptToEvaluateOnNewDocument', { source: BRIDGE });
-    await reload();
-    return { cdp, js, until, quiet, key,type, click, mouse, at, shot, size, rpc, reload, close, errors, media,
-             feed: (...e) => rpc('_feed', ...e),
-             toasts: () => js(`[...document.querySelectorAll('.toast')].map(t => t.textContent)`),
-             load: async name => { await js(`openFile(${JSON.stringify(media + '/' + name)})`); await sleep(355); await quiet(); } };
+    await cdp('Page.addScriptToEvaluateOnNewDocument', { source: script });
+    return { cdp, js, until, quiet, key, type, click, mouse, at, shot, size, rpc, close, errors, media, dir, url: `http://127.0.0.1:${port}/`,
+             on: (method, act) => ws.addEventListener('message', m => { m = JSON.parse(m.data); if (m.method === method) act(m.params); }),
+             toasts: () => js(`[...document.querySelectorAll('.toast')].map(t => t.textContent)`) };
   } catch (e) { await close(); throw e; }
 }
 

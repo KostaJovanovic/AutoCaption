@@ -11,6 +11,8 @@ const fmt = (t, tenth) => {
 const icon = id => `<svg class="i"><use href="#i-${id}"/></svg>`;
 
 /* ---------- State and the bridge ---------- */
+// On the website (web/web.js): {cantPlay(), changed()}. There is no FFmpeg there, so no copy of a video can be made.
+const WEB = window.AC_WEB;
 // view: {lines: [{id, spk, s, e, words: [[text, start, end, unsure 0-2]], marked, sug}], speakers, suggestions, style, undo, redo}
 // sel: the picked Lines; anchor: where a Shift+click starts from; next: a file to open when the job has ended
 const S = { init: null, file: null, view: null, live: [], t: 0, dur: 0, playing: false, cur: -1, curW: -1,
@@ -57,6 +59,7 @@ function buttons() {
   ['#b-export', '#b-ae', '#e-split', '#e-merge', '#e-confirm'].forEach(b => { $(b).disabled = none; });
   $('#e-undo').disabled = none || !(S.view.undo || unsaved.size);
   $('#e-redo').disabled = none || !S.view.redo;
+  WEB?.changed();
 }
 function renderRecent() {
   const r = S.init.recent;
@@ -81,12 +84,18 @@ function usePlayer(to) {
   player = to;
   if (src) { player.src = src; player.currentTime = S.t; if (was) setPlaying(true); }
 }
+function choosePlayer(f) {
+  unload(video); unload(sound);
+  player = f.video && !S.videoHidden ? video : sound;
+  $('#video').hidden = !f.video || S.videoHidden; $('#t-video').hidden = !f.video;
+}
 function loadPlayer(f, failed) {      // failed: the file itself didn't play, so a copy is made
   const track = S.view?.track ?? null;          // the sound track the Transcript was made from, when it isn't the first
   f.retried = failed; f.failed = false; f.track = track;
   const mine = () => S.file === f && f.track === track;
   call('play_url', failed).then(u => {
     if (!mine()) return;
+    if (!u) { f.failed = true; return; }        // the website, without the video
     const was = S.playing; setPlaying(false);
     player.src = u; player.currentTime = S.t; if (was) setPlaying(true);
   }).catch(() => { if (mine()) f.failed = true; });
@@ -119,9 +128,7 @@ async function openFile(path, lose) {        // lose: also when typed text can't
   $('#tr-trackrow').hidden = f.tracks.length < 2;
   S.file = f; S.view = f.view; S.sel.clear(); S.anchor = null; S.t = 0; S.dur = f.duration; S.live = [];
   unsaved.clear(); drawn.clear(); linesEl.replaceChildren(); linesEl.scrollTop = 0;       // the next file's Lines have the same ids
-  unload(video); unload(sound);
-  player = f.video && !S.videoHidden ? video : sound;
-  $('#video').hidden = !f.video || S.videoHidden; $('#t-video').hidden = !f.video;
+  choosePlayer(f);
   show('editor'); renderAll(); update(true);
   if (!f.playable) toast('Making a copy the player can play…', 4000);
   if (f.problem) toast(f.problem, 0);
@@ -191,7 +198,7 @@ function renderLines() {
     parts.forEach((p, i) => { if (p !== d.parts[i]) redrawPart(l, d, i, p); });
   }
   insert();
-  if (!ls.length && S.file && S.phase === 'idle') linesEl.innerHTML = '<p class="empty">No transcript yet. Press Transcribe.</p>';
+  if (!ls.length && S.file && S.phase === 'idle') linesEl.innerHTML = `<p class="empty">${WEB ? 'No Lines left. Ctrl+Z brings them back.' : 'No transcript yet. Press Transcribe.'}</p>`;
   linesEl.classList.toggle('waiting', S.phase === 'tr');
   update(true);
   renderMarked();
@@ -267,10 +274,10 @@ function renderAll() {
 
 /* ---------- Playback ---------- */
 function seek(t) { S.t = Math.max(0, Math.min(S.dur || 0, t)); S.until = null; if (player.src) player.currentTime = S.t; update(); }
-const CANT_PLAY = 'This file can\u2019t play here. Transcribing and editing still work.';
+const cantPlay = () => WEB ? WEB.cantPlay() : 'This file can\u2019t play here. Transcribing and editing still work.';
 function setPlaying(on, until = null) {       // until: stop there (F8 plays one Line)
   if (on && !player.src) {
-    if (S.file?.failed) toast(CANT_PLAY, 0);
+    if (S.file?.failed) toast(cantPlay(), 0);
     else if (S.file) toast(S.file.playable && !S.file.retried ? 'The player is still loading' : 'Still making a copy the player can play…');
     on = false;
   }
@@ -285,7 +292,7 @@ function setPlaying(on, until = null) {       // until: stop there (F8 plays one
   m.addEventListener('error', () => {
     if (!m.getAttribute('src')) return;
     setPlaying(false); unload(m);
-    if (S.file.retried) { S.file.failed = true; toast(CANT_PLAY, 0); }
+    if (S.file.retried || WEB) { S.file.failed = true; toast(cantPlay(), 0); }
     else { toast('Making a copy the player can play\u2026', 4000); loadPlayer(S.file, true); }
   });
 });
@@ -753,14 +760,14 @@ document.addEventListener('keydown', e => {
   const k = c && /^[^\x00-\x7f]$/.test(e.key) && e.keyCode >= 65 && e.keyCode <= 90 ? String.fromCharCode(e.keyCode).toLowerCase() : e.key;
   const panel = $('.panel.open');
   if (k === 'Escape') {
-    if ($('#help:popover-open, #menu:popover-open, select:open')) return;       // those close by themselves
+    if ($('#help:popover-open, #menu:popover-open, :is(select:open)')) return;       // those close by themselves (:is: not every browser knows :open)
     if (panel) closePanels(); else if (!$('#find').hidden) closeFind(true); else if (S.sel.size) { S.sel.clear(); showPicked(); }
     else $$('.toast.stay').at(-1)?.remove();
     return;
   }
   if (panel && c && (k === 'Enter' || k.toLowerCase() === 's')) { e.preventDefault(); $('footer .btn.primary', panel)?.click(); return; }
   if (c && k.toLowerCase() === 'o') { e.preventDefault(); pickAndOpen(); return; }
-  if (c && k === ',') { e.preventDefault(); openPanel('p-set'); return; }
+  if (c && k === ',' && !$('#b-settings').hidden) { e.preventDefault(); openPanel('p-set'); return; }
   if (!$('#work').hidden && c && !panel) {
     const map = { t: e.shiftKey ? '#b-tidy' : '#b-transcribe', e: '#b-export', a: e.shiftKey ? '#b-ae' : null, h: '#t-video' };
     const sel = map[k.toLowerCase()];
@@ -1284,7 +1291,7 @@ async function renderOuts() {
   const ext = ['.mkv', '.mov'].includes(f.ext) ? f.ext : '.mp4';
   const items = [['plain', f.stem + '.txt', 'Plain text, no speakers'], ['speakers', f.stem + '.speakers.txt', 'One paragraph per speaker turn'],
     ['timed', f.stem + '.timed.txt', 'Speaker turns with timestamps'], ['srt', f.stem + '.srt', 'Captions for any player or editor' + (colours ? ', with speaker colours' : '')]];
-  if (f.video) items.push(['subtitled', f.stem + '.subtitled' + ext, `A copy with a subtitle track, on by default${S.view?.language ? `, tagged \u201c${S.view.language}\u201d` : ''}`]);
+  if (f.video && !WEB) items.push(['subtitled', f.stem + '.subtitled' + ext, `A copy with a subtitle track, on by default${S.view?.language ? `, tagged \u201c${S.view.language}\u201d` : ''}`]);
   const ticks = S.init.settings.export;
   $('#outs').innerHTML = items.map(([k, fn, d]) => `<li><label><input type="checkbox" data-out="${k}" ${ticks[k] ? 'checked' : ''}><span class="fn">${esc(fn)}</span><small>${esc(d)}</small></label></li>`).join('');
 }
