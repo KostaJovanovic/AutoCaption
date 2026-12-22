@@ -243,7 +243,7 @@ try {
   await js('document.activeElement.blur()'); await drop('talk.mp4'); await until('player.readyState >= 2');
   for (const on of [false, true]) {
     await dark(on); const theme = on ? 'dark' : 'light';
-    for (const [w, h] of [[1360, 880], [820, 700], [420, 800]]) { await ed.size(w, h); await sleep(150); ok(`it fits in ${w}px, ${theme}`, await fits()); await shot(`web-${theme}-${w}`); }
+    for (const [w, h] of [[1360, 880], [820, 700], [420, 800]]) { await ed.size(w, h); await sleep(150); ok(`it fits in ${w}px, ${theme}`, [await fits(), await js(`document.querySelector('#b-app').offsetWidth > 100`)], [true, w > 500]); await shot(`web-${theme}-${w}`); }
   }
   await ed.size(1360, 880);
   await ed.go(); await wait(LOADED); await dark(false); await shot('web-start-light'); await ed.size(420, 800); await sleep(150); await shot('web-start-420'); await ed.size(1360, 880);
