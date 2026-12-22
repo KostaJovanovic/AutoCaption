@@ -157,6 +157,7 @@ class Fresh(unittest.TestCase):
     def test_exe_knows_the_steps(self):
         """installer/Setup.cs finds the step by its title: those of the items(), then its own LastSteps."""
         source = (Path(setup.__file__).parents[1] / "installer" / "Setup.cs").read_text("utf-8")
+        self.assertIn(setup.doctor.WEBVIEW2, source)
         last = re.findall('"(.+?)"', re.search(r"LastSteps = \{(.+)\}", source)[1])
         printed = re.findall(r"^\n(\S.+)$", self.main("--dry-run", "--only=" + ",".join(i["key"] for i in setup.items())), re.M)
         self.assertEqual([*(i["title"] for i in setup.items()[1:]), *last],

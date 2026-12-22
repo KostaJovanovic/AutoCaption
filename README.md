@@ -25,9 +25,10 @@ It runs on your own PC. Your videos and transcripts aren't sent anywhere.
 
 1. Download `AutoCaption-Setup.exe` from the [Releases page](../../releases) and run it. It isn't signed, so Windows warns
    about it: click **More info**, then **Run anyway**.
-2. Pick a folder and press **Continue**. Setup looks at what your PC already has and lists what is missing, with sizes. On a
-   PC with none of it that is about 8 GB, plus a text model of 3 to 14 GB.
-3. Untick what you don't want and press **Download and install**. Python's own installer may ask for admin rights.
+2. Pick a folder and press **Continue**. Setup looks at what your PC already has and lists what is missing, with sizes.
+3. At first only what the app needs to open, and FFmpeg, is ticked. Tick the rest that you want: transcribing needs the speech
+   model. All of it is about 8 GB, plus a text model of 3 to 14 GB.
+4. Press **Download and install**. Python's own installer may ask for admin rights.
 
 Stopped it, left something out, or did something fail? Run it again with the same folder: it lists only what is still
 missing. A newer `AutoCaption-Setup.exe` updates the app the same way.
@@ -35,7 +36,7 @@ missing. A newer `AutoCaption-Setup.exe` updates the app the same way.
 Telling the speakers apart needs a free Hugging Face account. Agree to the terms on
 [the model's page](https://huggingface.co/pyannote/speaker-diarization-community-1), then make a
 [token](https://huggingface.co/settings/tokens) of the kind Read. Setup uses the token for that one download and doesn't
-save it. Without one, untick the speaker model.
+save it. Without one, leave the speaker model unticked.
 
 ### Without the exe
 

@@ -124,6 +124,9 @@ namespace AutoCaption
             string before = files(), said = Said(folder, "--check");
             results.WriteLine(said);
             Check(said.Split('\n').Count(l => l.StartsWith("{\"key\": ")) == 11 && said.StartsWith("{\"models\": "), "setup.cmd --check");
+            foreach (string key in new[] { "webview2", "ffmpeg" })
+                Check(said.Split('\n').First(l => l.StartsWith("{\"key\": \"" + key)).Contains("\"there\": true") == SetupWindow.There(key),
+                      "without Python it finds the same: " + key);
             said = Said(folder, "--dry-run --only=ffmpeg,denoise");
             Check(said.Contains("nothing was changed") && said.Contains(folder) && said.Contains("\nDenoise model")
                   && !said.Contains("\nSpeech model"), "setup.cmd --dry-run: " + said);
@@ -172,6 +175,8 @@ namespace AutoCaption
 
         static string Ticked(SetupWindow w) { return string.Join(",", w.Ticks.Where(t => t.Checked).Select(t => t.Item.key)); }
 
+        static void TickAll(SetupWindow w) { foreach (var t in w.Ticks) t.Checked = true; }
+
         static void Lists()
         {
             string folder = Path.Combine(work, "lists" + end, "AutoCaption"), all;
@@ -180,6 +185,10 @@ namespace AutoCaption
             SetupWindow.Free = f => 250;
 
             var w = Listed(folder, "ready", "python");
+            Check(Ticked(w) == "pywebview,webview2,ffmpeg" && w.Ticks.Count == 10 && !w.Token.Visible && w.Total.Text.StartsWith("411 MB to download"),
+                  "ticked at first: " + Ticked(w));
+            Picture(w.ListPage, "2 list first");
+            TickAll(w);
             all = Ticked(w);
             Check(all == "pywebview,webview2,ffmpeg,speech-programs,speaker-programs,speech,speaker,text,denoise,llama", "all missing: " + all);
             Check(w.Already.Text == "Already there: Python." && w.Total.Text.StartsWith("15.3 GB to download, 250 GB free on"), w.Total.Text);
@@ -209,19 +218,30 @@ namespace AutoCaption
             w.Close();
 
             w = Listed(folder, "ready", "python,pywebview,webview2,ffmpeg,speech-programs,speech,text,llama");
-            Check(Ticked(w) == "speaker-programs,speaker,denoise", "some missing: " + Ticked(w));
+            Check(string.Join(",", w.Ticks.Select(t => t.Item.key)) == "speaker-programs,speaker,denoise" && Ticked(w) == "", "some missing: " + Ticked(w));
+            tick("denoise").Checked = true;
             Picture(w.ListPage, "2 list some");
             w.back.PerformClick();
             Check(w.Page1.Visible && !w.ListPage.Visible, "back");
+            w.Unpack();
+            Wait(() => w.ListPage.Visible, "the list, again");
+            Check(Ticked(w) == "denoise", "the ticks are kept: " + Ticked(w));
             w.Close();
 
+            var look = SetupWindow.There;
+            SetupWindow.There = key => key == "webview2";
             w = Listed(folder, "no python", "");
-            Check(Ticked(w) == "python," + all && w.Total.Text.StartsWith("Up to 23.5 GB") && !tick("python").Enabled, "no Python: " + w.Total.Text);
+            Check(Ticked(w) == "python,pywebview,ffmpeg" && !tick("python").Enabled && w.Already.Text.StartsWith("Already there: WebView2 (Microsoft Edge). Without"),
+                  "no Python: " + Ticked(w) + w.Already.Text);
             Picture(w.ListPage, "2 list no python");
+            TickAll(w);
+            Check(w.Total.Text.StartsWith("Up to 23.2 GB"), "no Python: " + w.Total.Text);
             w.Close();
+            SetupWindow.There = look;
 
             SetupWindow.Free = f => 9;
             w = Listed(folder, "ready", "python,pywebview,webview2,ffmpeg");
+            TickAll(w);
             Check(w.ListMessage.Text.StartsWith("Not enough space"), "not enough space");
             Picture(w.ListPage, "2 list no space");
             w.Close();
@@ -265,6 +285,7 @@ namespace AutoCaption
             File.WriteAllText(Path.Combine(shared, "other.txt"), "");
             w = Listed(shared, "ready", "python");
             Check(File.Exists(Path.Combine(folder, "setup.cmd")), "the folder inside the picked one");
+            TickAll(w);
             w.Token.Box.Text = "hf_secret";
             w.Download();
             Wait(() => w.Log.Box.Text.Contains("model.bin: 4"), "progress");
@@ -284,6 +305,7 @@ namespace AutoCaption
 
             // something failed, and works the second time
             w = Listed(folder, "fail", "python");
+            TickAll(w);
             w.Token.Box.Text = "hf_secret";
             w.Download();
             Wait(() => w.Running == null, "the failure");
@@ -306,6 +328,7 @@ namespace AutoCaption
             Wait(() => w.ListPage.Visible, "the check, again");
 
             // stopped in the middle
+            TickAll(w);
             w.Token.Box.Text = "hf_secret";
             w.Download();
             Wait(() => w.Log.Box.Text.Contains("processes "), "the slow step");

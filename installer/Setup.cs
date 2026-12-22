@@ -129,7 +129,7 @@ namespace AutoCaption
             this.strong = strong;
             this.body = body;
             Text = item.title + ", " + Amount() + ": " + item.why;     // for screen readers
-            Checked = true;
+            Checked = item.must || item.key == "ffmpeg";        // the big downloads are the user's choice
             Enabled = !item.must;
             Cursor = Cursors.Hand;
         }
@@ -586,6 +586,20 @@ namespace AutoCaption
 
         // --- the list: what is missing ---
 
+        /// <summary>What can be found without Python, where setup.py can't look: the same checks as there.</summary>
+        internal static Func<string, bool> There = key =>
+        {
+            if (key == "webview2")
+            {
+                const string id = @"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
+                return new[] { @"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\", @"HKEY_LOCAL_MACHINE\SOFTWARE\", @"HKEY_CURRENT_USER\Software\" }
+                    .Select(root => Microsoft.Win32.Registry.GetValue(root + id, "pv", null) as string)
+                    .Any(version => !string.IsNullOrEmpty(version) && version != "0.0.0.0");
+            }
+            return key == "ffmpeg" && new[] { "ffmpeg.exe", "ffprobe.exe" }.All(exe =>
+                (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';').Any(d => File.Exists(d.Trim().Trim('"').TrimEnd('\\') + "\\" + exe)));
+        };
+
         void CheckPC()
         {
             Show(Page2, 280, null);
@@ -621,11 +635,14 @@ namespace AutoCaption
                 else models = (string)read.Deserialize<Dictionary<string, object>>(line)["models"];
             }
 
+            if (code == NoPython) foreach (var item in items) item.there = There(item.key);
+            var before = Ticks.ToDictionary(t => t.Item.key, t => t.Checked);       // after Back, what they had ticked
             foreach (var old in Ticks) old.Dispose();
             Ticks.Clear();
             foreach (var item in items.Where(i => !i.there))
             {
                 var tick = new Tick(item, strong, body);
+                if (before.ContainsKey(item.key)) tick.Checked = before[item.key];
                 tick.CheckedChanged += delegate { Follow(tick); };
                 Ticks.Add(tick);
                 rows.Controls.Add(tick);
@@ -636,8 +653,9 @@ namespace AutoCaption
                 Run();      // only the shortcut and the check
                 return;
             }
-            Already.Text = code == NoPython ? "Python comes first. Anything else that turns out to be there is skipped."
-                : "Already there: " + string.Join(", ", items.Where(i => i.there).Select(i => i.title)) + ".";
+            string there = string.Join(", ", items.Where(i => i.there).Select(i => i.title));
+            Already.Text = (there == "" ? "" : "Already there: " + there + ".")
+                + (code == NoPython ? (there == "" ? "" : " ") + "Without Python, Setup can't look for the rest yet. It skips what turns out to be there." : "");
             Already.Height = Tall(Already) + Look.Px(2);
             Show(ListPage, (int)Math.Ceiling((Already.Bottom + ArrangeRows()) / Look.Scale) + 12 + 124, download);
             ArrangeRows();
