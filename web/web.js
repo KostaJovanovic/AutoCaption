@@ -13,6 +13,8 @@
   at('#drop p').textContent = 'Drop the transcript and its video or audio';
   at('#drop small').innerHTML = 'The transcript’s name ends in <b>.autocaption.json</b>. Nothing is uploaded.';
   at('#drop').insertAdjacentHTML('beforeend', '<p id="web-note" role="status"></p>');
+  // in a tab of its own (which closes again), so the browser doesn't ask about leaving this page
+  at('#b-export').insertAdjacentHTML('beforebegin', '<a class="btn quiet" id="b-app" href="https://github.com/KostaJovanovic/AutoCaption/releases/latest/download/AutoCaption-Setup.exe" target="_blank" rel="noopener" data-tip="AutoCaption for Windows, which also transcribes">Download the full app</a>');
   at('#b-export').insertAdjacentHTML('afterend', '<button class="btn primary" id="b-save" data-tip="Download the corrected transcript" data-key="Ctrl+S" disabled><svg class="i"><use href="#i-export"/></svg>Download transcript</button>');
   at('#video').insertAdjacentHTML('beforebegin', '<div id="web-add" hidden><button class="btn"><span></span></button></div>');
   const picker = document.createElement('input');

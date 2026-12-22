@@ -143,6 +143,7 @@ try {
   await until('player.readyState >= 2 && player.videoWidth === 640');
   ok('both dropped together: the Lines and the video', [await texts(), await js(`document.querySelector('#web-add').hidden`)], [original.lines.map(l => l.words.map(w => w.w).join(' ')), true]);
   ok('what only the app has is gone', await js(`['#b-transcribe', '#b-tidy', '#b-ae', '#b-settings', '.winbtns'].filter(s => document.querySelector(s).checkVisibility())`), []);
+  ok('the app can be downloaded', await js(`(a => [a.checkVisibility(), a.target, a.href])(document.querySelector('#b-app'))`), [true, '_blank', 'https://github.com/KostaJovanovic/AutoCaption/releases/latest/download/AutoCaption-Setup.exe']);
   ok('nothing asked, no error', [await toasts(), await js('S.view.undo')], [[], false]);
   await shot('web-editor');
   await click(line('L4') + ' .time'); await until('S.playing && S.t > 12.1'); await click('#t-play'); ok('it plays', await js('S.playing'), false);
