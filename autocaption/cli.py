@@ -67,6 +67,18 @@ def _need(args, how_many):
 # --- commands ---------------------------------------------------------------------------------------------------
 
 def cmd_models(args, s):
+    from . import models
+    if args.get:
+        token = None
+        if models.find(args.get)["kind"] == "speaker":
+            import getpass
+            import os
+            print(f"Agree to the model's terms ({models.HUGGING_FACE}/{models.SPEAKER_REPO}), then make a token of the kind Read "
+                  f"({models.HUGGING_FACE}/settings/tokens). It is used once and not saved.")
+            token = os.environ.get("HF_TOKEN") or getpass.getpass("Paste the token (nothing shows while you do) and press Enter: ").strip()
+        models.get(args.get, token, _progress)
+        print(f"\n{args.get} is there.")
+        return
     print("Whisper models:")
     for m in config.whisper_models(s):
         print(f"  {m.name}{'   (default)' if m.name == s['whisper_model'] else ''}   {m}")
@@ -77,6 +89,14 @@ def cmd_models(args, s):
     print("Runtimes:")
     for r in config.status(s):
         print(f"  {r['label']:15} {'ok     ' if r['found'] else 'MISSING'} {r['path']}")
+    print("To download, with autocaption models --get NAME:")
+    offers = models.offers(s)
+    for m in offers["models"]:
+        if not m["there"]:
+            print(f"  {m['key']:42} {models.size(m['size']):>7}  {m['title']}. {m['about']}"
+                  + ("" if m["fits"] or offers["problem"] else f" Too big for this card: it needs {m['needs']} GB."))
+    if offers["problem"]:
+        print(f"  {offers['problem']}")
 
 
 def cmd_settings(args, s):
@@ -364,7 +384,8 @@ def parser():
     force = ("go ahead even if the graphics card is short of memory or in use, or there is none (the processor does "
              "it then, very slowly)")
 
-    add("models", cmd_models, "List the Whisper and Tidy-up models and runtimes found.", media=False)
+    p = add("models", cmd_models, "List the Whisper and Tidy-up models and runtimes found, and the models to download.", media=False)
+    p.add_argument("--get", metavar="NAME", help="download this model, and the programs that run it")
     p = add("settings", cmd_settings, "Show settings, or change them.", media=False)
     p.add_argument("set", nargs="*", help="key=value, e.g. models=D:\\models, captions.max_chars=37, "
                                           "extra_models=D:\\other\\whisper-small (adds one)")

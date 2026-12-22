@@ -152,6 +152,41 @@ try {
   await click('#ex-go'); await until(`[...document.querySelectorAll('.toast')].some(t => t.textContent.startsWith('Saved'))`);
   ok('the file has them', readFileSync(media + '/talk.srt', 'utf8').includes('<font color=')); await clearToasts();
 
+  // ---- Models: a PC without any
+  const row = key => js(`(r => [r.querySelector('small').textContent, r.querySelector('button')?.textContent || r.lastElementChild.textContent])(document.querySelector('#p-models [data-m="${key}"]'))`);
+  const get = key => reach(`#p-models [data-m="${key}"] button`), says = text => until(`[...document.querySelectorAll('.toast')].some(t => t.textContent.includes(${JSON.stringify(text)}))`);
+  await rpc('save_settings', { models: media + '/no models' }); await ed.reload(); await load('other.mp4');
+  ok('no speech model: the panel offers one', await js(`document.querySelector('#tr-start').textContent`), 'Get a speech model…'); await shot('panel-tr-none');
+  await click('#tr-start'); await until(`document.querySelector('#p-models').classList.contains('open')`); await sleep(500);
+  ok('what there is, for this card', [await js(`document.querySelector('#m-card').textContent`), await row('whisper-large-v3'), await row('gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf')],
+    ['For this PC’s card: NVIDIA GeForce RTX 4070, 12 GB', [await js(`document.querySelector('[data-m="whisper-large-v3"] small').textContent`), 'Download'], [await js(`document.querySelector('[data-m^="gemma-4-26B"] small').textContent`), 'Needs a 16 GB card']]);
+  ok('one is recommended of each kind', await shown('#p-models b span'), ['Recommended', 'Recommended']);
+  ok('the programs come along', await shown('[data-programs]'), ['The first one also brings the programs that run it, 2.2 GB.', 'The first one also brings the programs that run it, 700 MB.']);
+  ok('the keyboard starts at the first one', await js(`document.activeElement.closest('[data-m]').dataset.m`), 'whisper-large-v3');
+  ok('nothing is cut off', await overflows(), []); await shot('panel-models');
+  await get('whisper-large-v3'); await get('gemma-4-12B-it-qat-UD-Q4_K_XL.gguf');
+  await rpc('_feed_model', 'stage', 'Getting the programs that run it'); await rpc('_feed_model', 'progress', 0.42); await until(`document.querySelector('[data-m="whisper-large-v3"] small').textContent.endsWith('42%')`);
+  ok('one downloads, the other waits', [await row('whisper-large-v3'), await row('gemma-4-12B-it-qat-UD-Q4_K_XL.gguf')], [['Getting the programs that run it, 42%', 'Stop'], ['Waiting', 'Stop']]);
+  ok('nothing is cut off', await overflows(), []); await js(`document.querySelector('#p-models .body').scrollTop = 0`); await shot('panel-models-running');
+  ok('closing the window asks', await rpc('win_close'), { busy: 'download' });
+  await get('gemma-4-12B-it-qat-UD-Q4_K_XL.gguf'); ok('off the list again', (await row('gemma-4-12B-it-qat-UD-Q4_K_XL.gguf'))[1], 'Download');
+  await rpc('_feed_model', 'done'); await says('The model is ready');
+  ok('there, and the usual one', [(await row('whisper-large-v3'))[1], (await state()).settings.whisper_model, await shown('[data-programs]')], ['Downloaded', 'whisper-large-v3', ['The first one also brings the programs that run it, 700 MB.']]);
+  await clearToasts(); await get('whisper-large-v3-turbo'); await get('whisper-large-v3-turbo'); await until(`document.querySelector('[data-m="whisper-large-v3-turbo"] button').textContent === 'Download'`);
+  ok('stopped, without a message', await toasts(), []);
+  await get('whisper-large-v3-turbo'); await rpc('_feed_model', 'fail', 'Not enough space for it on J:'); await says('Not enough space');
+  ok('failed: it can be tried again', (await row('whisper-large-v3-turbo'))[1], 'Download'); await clearToasts();
+  await get('pyannote-community-1');
+  ok('the speaker model needs a token', [(await toasts()).at(-1), await js(`document.activeElement.id`)], ['Paste the Hugging Face token first', 'm-tokenbox']); await shot('panel-models-token');
+  await type(' hf_secret '); await key('Enter'); await until(`document.querySelector('#m-token').hidden`); await sleep(200);
+  ok('which is handed over once', [(await state()).calls.findLast(c => c[0] === 'get'), await js(`document.querySelector('#m-tokenbox').value`)], [['get', 'pyannote-community-1', 'hf_secret'], '']);
+  await rpc('_feed_model', 'done'); await says('The model is ready');
+  await ed.size(1000, 640); await sleep(300); ok('nothing is cut off at 1000x640', await overflows(), []); await shot('panel-models-1000'); await ed.size(1360, 880);
+  await key('Escape'); await clearToasts(); await panel('#b-transcribe', 'p-tr');
+  ok('now it transcribes', await js(`[document.querySelector('#tr-start').textContent, document.querySelector('#tr-model').value]`), ['Transcribe', 'whisper-large-v3']); await key('Escape');
+  await load('talk.mp4'); await click('#b-tidy'); await until(`document.querySelector('#p-models').classList.contains('open')`); ok('Tidy up without a text model: the same list', await js(`S.phase`), 'idle'); await key('Escape'); await clearToasts();
+  await rpc('save_settings', { models: media + '/nothing' }); await ed.reload(); await load('talk.mp4');
+
   // ---- Settings
   await panel('#b-settings', 'p-set');
   ok('no models yet', [await js(`document.querySelector('#set-found').textContent`), await js(`document.querySelector('#set-tidy').selectedOptions[0].textContent`)], ['0 speech models, 0 text models found', 'None found']);

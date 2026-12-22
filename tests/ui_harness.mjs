@@ -16,7 +16,7 @@ import json, os, queue, subprocess, sys, threading, time
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from autocaption import captions as C, config, gui, media as M, panels, tidy, transcribe, transcript as T
+from autocaption import captions as C, config, gui, media as M, models, panels, tidy, transcribe, transcript as T
 
 UI, DIR = config.APP / "ui", Path(sys.argv[1])
 CALLS, EVENTS, FEED, SLOW = [], queue.Queue(), queue.Queue(), {}
@@ -104,6 +104,46 @@ panels.install_ae = panels.add_in_ae = lambda *a: CALLS.append(["ae", *map(str, 
 commit = C.commit
 
 
+# ---- models: a folder with one of each, a card, and downloads that do what the test feeds them
+GETS = queue.Queue()
+
+
+def there(m, programs=True):
+    folder = Path(config.load()["models"])
+    names = {"speech": [f"{m['key']}/model.bin", f"{m['key']}/vocabulary.json"], "text": [m["key"]], "denoise": [f"uvr/{f}" for f in models.DENOISE_FILES],
+             "speaker": [f"pyannote-community-1/{f}" for f in models.SPEAKER_FILES]}[m["kind"]]
+    env = {"speech": "whisper-venv", "denoise": "whisper-venv", "speaker": "diarize-venv"}.get(m["kind"])
+    names += ["runtimes/llama/llama-server.exe"] if not env else [f"runtimes/{env}/Scripts/python.exe",
+             *(f"runtimes/{env}/Lib/site-packages/{p}/x" for p in models.PROGRAMS[m["kind"]][1])]
+    for n in names:
+        (folder / n).parent.mkdir(parents=True, exist_ok=True)
+        (folder / n).touch()
+
+
+def fake_get(key, token=None, on_event=None):
+    CALLS.append(["get", key, token])
+    at = 0
+    while True:
+        try:
+            kind, *data = GETS.get(timeout=0.05)
+        except queue.Empty:
+            on_event("progress", at)
+            continue
+        if kind == "done":
+            there(models.find(key))
+            return models._make_usual(models.find(key))
+        if kind == "fail":
+            raise config.Problem(data[0])
+        at = data[0] if kind == "progress" else at
+        on_event(kind, data[0])
+
+
+models.get, models.graphics_card = fake_get, lambda: ("NVIDIA GeForce RTX 4070", 8.9, 591, 12)
+config.save({**config.load(), "models": str(DIR / "models have")})
+for k in ("whisper-large-v3", "gemma-4-12B-it-qat-UD-Q4_K_XL"):
+    there(models.find(k))
+
+
 class Window:
     pick = None
 
@@ -130,7 +170,10 @@ class Control:
     def feed(self, *event):
         FEED.put(event)
 
-    def outside(self, line, text):          # as an AI does it through MCP
+    def feed_model(self, *event):           # ["stage", str], ["progress", 0..1], ["fail", message] or ["done"]
+        GETS.put(event)
+
+    def outside(self, line, text):         # as an AI does it through MCP
         with config.edit_lock():
             t = T.load(api._media)
             T.set_text(t, t["lines"][line]["id"], text)

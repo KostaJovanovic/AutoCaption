@@ -72,7 +72,8 @@ class Server:
         if self.prof.get("llama") and not s.get("llama_server"):
             exe = Path(s["models"]) / "runtimes" / self.prof["llama"] / "llama-server.exe"
         if not exe.exists():
-            raise Problem(f"llama-server not found: {exe}. Set it in Settings → Runtimes.")
+            raise Problem(f"llama-server not found: {exe}. It comes with a Tidy-up model downloaded in Settings → Models, or "
+                          "set it in Settings → Runtimes.")
         need = int(self.prof.get("vram_gb", model.stat().st_size / 2**30 + 1.5) * 1024)
         _, warn = config.gpu(need, force)
         if warn:

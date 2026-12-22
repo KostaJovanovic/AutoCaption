@@ -11,17 +11,14 @@ how, there = os.environ["FAKE"], os.environ.get("FAKE_THERE", "").split(",")
 sys.stderr.reconfigure(line_buffering=True)
 items = [json.loads(line) for line in Path(__file__).with_name("items.txt").read_text("utf-8").splitlines()]
 
-if how == "driver":
-    print("\nThe NVIDIA driver is too old: Ђ. Install it from https://www.nvidia.com/drivers and run setup again.", file=sys.stderr)
+if how == "broken":
+    print("\nAccess is denied: Ђ", file=sys.stderr)
     sys.exit(1)
 if sys.argv[1] == "--check":
     if how == "no python":
         sys.exit(3)
-    print(json.dumps({"models": str(Path(__file__).with_name("models"))}))
-    sizes = {"text": 6.7, "llama": 0.7, "speaker-programs": 2.1}
     for i in items:
-        i.update(there=i["key"] in there or there == ["all"], most=False, size=sizes.get(i["key"], i["size"]))
-        print(json.dumps(i))
+        print(json.dumps({**i, "there": i["key"] in there or there == ["all"]}))
     sys.exit()
 
 
@@ -31,8 +28,7 @@ def step(title, *lines):
         print(line)
 
 
-print("Graphics card: NVIDIA GeForce RTX 4070, 12 GB, driver 591")
-print(f"in {os.getcwd()}, {sys.argv[1:]}, token {os.environ.get('AUTOCAPTION_SETUP_TOKEN')!r}, input {sys.stdin.read()!r}")
+print(f"in {os.getcwd()}, {sys.argv[1:]}, input {sys.stdin.read()!r}")
 if how == "slow":
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
     print(f"processes {os.getpid()} {child.pid}")
@@ -43,11 +39,9 @@ for i in items[1:]:
     if i["key"] not in only:
         continue
     step(i["title"], f"  Downloads something: {i['why']}.")
-    if i["key"] == "ffmpeg":
-        step("Models folder")
-    if i["key"] == "speech" and how == "ready":
+    if i["key"] == "ffmpeg" and how == "ready":
         for n in range(101):
-            print(f"\r  model.bin: {n}%", end="", flush=True)
+            print(f"\r  ffmpeg.zip: {n}%", end="", flush=True)
             time.sleep(1 if n == 42 else 0.002)
         print()
         print("first file 1\nsecond file 1", end="\x1b[A", flush=True)
@@ -55,10 +49,6 @@ for i in items[1:]:
     if i["key"] == "ffmpeg" and how == "fail":
         print("  Not done: winget, which installs programs, isn't on this PC. Install this yourself from "
               "https://www.gyan.dev/ffmpeg/builds, or get App Installer from the Microsoft Store. Then run setup again.")
-        still.append(i["title"])
-    if i["key"] == "speaker" and how == "speakers":
-        print("  Not done: Hugging Face didn't give the model. Check that you agreed to the terms on the model's page with the "
-              "same account, and that the token can read gated models.")
         still.append(i["title"])
 step("Shortcut")
 if how == "fail":

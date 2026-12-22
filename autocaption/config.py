@@ -413,15 +413,14 @@ def find_model(models, name):
     if not name:
         if models:
             return models[0]
-        raise Problem("No model found. Check the models folder in Settings → Models.")
+        raise Problem("No model found. Download one in Settings → Models, or check the models folder there.")
     p = Path(name)
     if p.exists():
         return p.resolve()
     for m in models:
         if m.name.lower() == name.lower():
             return m
-    raise Problem(f"Model not found: {name}. Pick another one, or check the models folder in "
-                  f"Settings → Models.")
+    raise Problem(f"Model not found: {name}. Download or pick one in Settings → Models, or check the models folder there.")
 
 
 def gpu(need_mib, force=False):

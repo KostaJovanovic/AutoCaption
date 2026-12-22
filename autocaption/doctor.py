@@ -89,12 +89,14 @@ def checks(s):
 
     folder = Path(s["models"])
     add("Models folder", folder.is_dir(), str(folder),
-        f"Not found: {folder}. Set it in Settings → Models, or run: autocaption settings models=<folder>")
+        f"Not found: {folder}. The first model downloaded makes it. Another folder: Settings → Models, or autocaption settings "
+        "models=<folder>", needed=False)
     speech, text = config.whisper_models(s), config.llm_models(s)
+    get = "Download one in the app, Settings → Models, or with: autocaption models --get NAME."
     for name, models, usual, todo, needed in (
-            ("Speech models", speech, s["whisper_model"], "None found. Run setup again to download one. (A model is a "
+            ("Speech models", speech, s["whisper_model"], f"None found. {get} (A model is a "
              "folder with a model.bin and its vocabulary, in faster-whisper format, in the models folder.)", True),
-            ("Text models", text, s["llm_model"], "None found, so there is no Tidy-up. Run setup again to download one. "
+            ("Text models", text, s["llm_model"], f"None found, so there is no Tidy-up. {get} "
              "(A model is a .gguf file in the models folder.)", False)):
         try:
             usual = models and config.find_model(models, usual)
@@ -102,18 +104,20 @@ def checks(s):
             todo, usual = f"{len(models)} found, but not the usual one, {usual}. Choose another in the app.", None
         add(name, usual, usual and f"{len(models)} found, {usual.name} is the usual one", todo, needed)
 
-    for key, label, packages in (("whisper_python", "Whisper Python", ("faster_whisper", "ctranslate2")),
-                                 ("diarize_python", "Speaker Python", ("torch", "pyannote.audio", "av"))):
+    alone = " Without it, every Line is Speaker 1."
+    for key, label, packages, why in (("whisper_python", "Whisper Python", ("faster_whisper", "ctranslate2"), ""),
+                                      ("diarize_python", "Speaker Python", ("torch", "pyannote.audio", "av"), alone)):
         path = config.runtime(s, key)
         version, *missing = (_first_line(path, "-c", PACKAGES, *packages) or "").split() or [None]
         add(label, version and not missing, f"{version} ({path})",
-            f"{', '.join(missing)} missing in {path}. Run setup again to install it."
-            if version else f"Doesn't start: {path}. Run setup again, or set it in Settings → Runtimes.")
+            (f"{', '.join(missing)} missing in {path}. Delete that environment and download its model again in Settings → Models."
+             if version else f"Doesn't start: {path}. It comes with a model downloaded in Settings → Models, or set it in "
+                             "Settings → Runtimes.") + why, needed=not why)
     for r in config.status(s):
         if r["key"] in ("pyannote", "llama_server"):
             add(r["label"], r["found"], r["path"],
-                f"Not found: {r['path']}. Run setup again, or set it in Settings → Runtimes."
-                + (" Only the Tidy-up needs it." if r["key"] == "llama_server" else ""), needed=r["key"] == "pyannote")
+                f"Not found: {r['path']}. Download it in Settings → Models, or set it in Settings → Runtimes."
+                + (" It comes with a Tidy-up model; nothing else needs it." if r["key"] == "llama_server" else alone), needed=False)
 
     if panels.ae_folders():
         state = panels.ae_state()

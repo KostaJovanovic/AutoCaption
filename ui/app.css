@@ -68,13 +68,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .round.no { color: var(--danger); }
 .round svg.i { width: 14px; height: 14px; stroke-width: 2.2; }
 
-input:not([type]), input[type="text"], textarea, select {
+input:not([type]), input[type="text"], input[type="password"], textarea, select {
   height: 34px; width: 100%; padding: 0 0.65rem; border: 1px solid var(--line-strong); border-radius: var(--r);
   background: var(--surface); color: var(--ink); font: inherit;
 }
 textarea { height: auto; min-height: 4.5rem; padding: 0.5rem 0.65rem; resize: vertical; line-height: 1.45; }
 input:hover, textarea:hover, select:hover { border-color: var(--muted); }
-:is(input:not([type]), input[type="text"], textarea, select):focus-visible { outline: none; border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+:is(input:not([type]), input[type="text"], input[type="password"], textarea, select):focus-visible { outline: none; border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
 input::placeholder, textarea::placeholder { color: var(--faint); }
 
 /* select: customizable where the engine allows it (WebView2 does), plain styled box otherwise */
@@ -352,6 +352,19 @@ details.adv > .group { margin-top: 0.9rem; }
 .outs label:hover { background: var(--hover); }
 .outs .fn { font: 500 13px var(--mono); }
 .outs small { grid-column: 2; color: var(--muted); font-size: 12.5px; }
+.models { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; }
+.models li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.1rem 0.8rem; padding: 0.65rem 0.9rem; }
+.models li + li { border-top: 1px solid var(--line); }
+.models b { font-weight: 500; }
+.models b span { margin-left: 0.5rem; color: var(--blue); font-size: 12.5px; }
+.models small { color: var(--muted); font-size: 12.5px; }
+.models li > :last-child { grid-column: 2; grid-row: 1 / 3; }
+.models .has { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--ok); font-size: 12.5px; }
+.models progress { grid-column: 1; appearance: none; width: 100%; height: 6px; margin-top: 0.35rem; border: 0; border-radius: 3px; overflow: hidden; background: var(--track); }
+.models progress::-webkit-progress-bar { background: none; }
+.models progress::-webkit-progress-value { background: var(--ink); }
+#m-token { display: grid; gap: 0.5rem; }
+.note a { color: var(--blue); }
 .path-row { display: flex; gap: 0.5rem; }
 .path-row input, .f input.mono { font: 12.5px var(--mono); text-overflow: ellipsis; }
 .f > span.mono { grid-column: 1 / -1; overflow-wrap: anywhere; user-select: all; }

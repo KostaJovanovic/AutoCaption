@@ -305,7 +305,7 @@
       <div class="path-row"><input type="text" id="set-models" aria-label="Models folder"><button class="btn" id="set-models-browse" aria-label="Browse for the models folder">Browse…</button></div>
       <p class="note" id="set-found"></p>
       <div class="f wide"><label for="set-tidy">Tidy-up model</label><select id="set-tidy"></select></div>
-      <div><button class="btn small" id="set-add">Add a text model (.gguf)…</button></div>
+      <div class="path-row"><button class="btn small" id="set-get">Download models…</button><button class="btn small" id="set-add">Add a text model (.gguf)…</button></div>
     </div>
     <div class="group"><h3>Runtimes</h3>
       <div class="f wide" data-run="whisper_python"><label for="set-wpy">Whisper Python</label><input type="text" class="mono" id="set-wpy"></div>
@@ -321,6 +321,20 @@
     <div class="group"><h3>Video editors</h3>
       <div class="f"><label>After Effects</label><div><button class="btn small" id="set-ae">Add panel to After Effects</button></div><button class="help" data-help="aepanel" aria-label="About the After Effects panel">?</button></div>
     </div>
+  </div>
+</aside>
+
+<!-- Models to download -->
+<aside class="panel" role="dialog" id="p-models" aria-label="Models">
+  <header><h2>Models</h2><button class="btn quiet icon" data-close aria-label="Close" data-tip="Close" data-key="Esc"><svg class="i"><use href="#i-x"/></svg></button></header>
+  <div class="body">
+    <p class="note" id="m-card"></p>
+    <div class="group"><h3>Transcribing</h3><p class="note" data-programs="speech"></p><ul class="models" data-kind="speech"></ul></div>
+    <div class="group"><h3>Telling speakers apart</h3><ul class="models" data-kind="speaker"></ul>
+      <form id="m-token"><p class="note"><a href="https://huggingface.co/pyannote/speaker-diarization-community-1" target="_blank" rel="noopener">Agree to its terms</a>, <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">make a Hugging Face token</a> (kind Read) and paste it here. It is used once and not saved.</p>
+        <input type="password" id="m-tokenbox" aria-label="Hugging Face token" placeholder="hf_…" autocomplete="off" spellcheck="false"></form></div>
+    <div class="group"><h3>Tidy-up</h3><p class="note" data-programs="text"></p><ul class="models" data-kind="text"></ul></div>
+    <div class="group"><h3>Denoise with AI</h3><ul class="models" data-kind="denoise"></ul></div>
   </div>
 </aside>
 

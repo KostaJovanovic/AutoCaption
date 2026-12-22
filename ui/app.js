@@ -801,6 +801,7 @@ async function openPanel(id) {
   await flush();
   const back = document.activeElement.closest('.panel') ? panelBack : keepFocus();
   if (id === 'p-export') await renderOuts();       // before the open one closes: another may open meanwhile
+  if (id === 'p-models') await fillModels();
   closePanels(true);
   if (id === 'p-tr') fillTranscribe();
   if (id === 'p-set') fillSettings();
@@ -825,7 +826,7 @@ function closePanels(quiet) {
 $('#scrim').addEventListener('click', () => closePanels());
 $$('[data-close]').forEach(b => b.addEventListener('click', () => closePanels()));
 $$('.top [aria-controls]').forEach(b => b.addEventListener('click', () => openPanel(b.getAttribute('aria-controls'))));
-$('#b-tidy').addEventListener('click', () => startTidy(false));
+$('#b-tidy').addEventListener('click', () => S.init.llms.length ? startTidy(false) : openPanel('p-models'));
 
 function place(pop, anchor, gap = 6) {
   const a = anchor.getBoundingClientRect(), p = pop.getBoundingClientRect();
@@ -1014,13 +1015,14 @@ $('#tr-restore').addEventListener('click', async () => {
   setView(await call('restore', $('#tr-backups').value));
   closePanels(); toast('Earlier transcript restored');
 });
+const canTranscribe = () => WEB || S.init.whisper.length && S.init.runtimes.some(r => r.key === 'whisper_python' && r.found);
 function fillTranscribe() {
   const now = $('#tr-model').value, model = S.init.whisper.includes(now) ? now : S.init.settings.whisper_model;
   $('#tr-model').innerHTML = S.init.whisper.map(m => `<option ${m === model ? 'selected' : ''}>${esc(m)}</option>`).join('') || '<option value="">None found</option>';
   if (S.view?.hint && !$('#tr-hint').value) $('#tr-hint').value = S.view.hint;
   const again = !!S.view;
-  $('#tr-start').textContent = again ? 'Transcribe again' : 'Transcribe';
-  $('#tr-start').dataset.tip = again ? 'Replaces the transcript. Ctrl+Z brings the old one back' : 'Start';
+  $('#tr-start').textContent = !canTranscribe() ? 'Get a speech model…' : again ? 'Transcribe again' : 'Transcribe';
+  $('#tr-start').dataset.tip = !canTranscribe() ? 'Shows the models to download' : again ? 'Replaces the transcript. Ctrl+Z brings the old one back' : 'Start';
   $('#tr-earlier').hidden = true; fillEarlier();
 }
 // the Serbian model for Serbian and its neighbours (it only knows Serbian), another one for the rest
@@ -1048,7 +1050,7 @@ async function startTidy(force, closeAe) {
   try { await call('tidy', !!force, !!closeAe); }
   catch { S.phase = 'idle'; stopProgress(); buttons(); }
 }
-$('#tr-start').addEventListener('click', () => startTranscribe(false));
+$('#tr-start').addEventListener('click', () => canTranscribe() ? startTranscribe(false) : openPanel('p-models'));
 $('#pcancel').addEventListener('click', () => { call('cancel'); $('#plbl').textContent = 'Stopping…'; $('#pcancel').disabled = true; });
 
 // Python -> page
@@ -1072,6 +1074,8 @@ window.AC = {
     else if (kind === 'stopped') { S.phase = 'idle'; S.live = []; setView(d.view); toast('Stopped. ' + d.note, 8000); }
     else if (kind === 'error') { S.phase = 'idle'; S.live = []; renderAll(); failed(d); }
     else if (kind === 'idle') { S.phase = 'idle'; stopProgress(); renderAll(); if (S.next) { openFile(S.next); S.next = null; } }
+    else if (kind === 'model') modelProgress(d);
+    else if (kind === 'models') modelEnded(d);
     else if (kind === 'exported') toast(`Saved ${d.length} file${d.length > 1 ? 's' : ''} next to the video`, 4000);
     else if (kind === 'export_failed') toast(d, 0);
     else if (kind === 'close') { call('close_seen'); closeWindow(); }
@@ -1342,6 +1346,54 @@ $('#set-ae').addEventListener('click', async () => {
   setInit(await call('init')); fillSettings();
   toast(`Panel added (${dirs.length} After Effects). In After Effects, turn on Edit \u2192 Preferences \u2192 Scripting & Expressions \u2192 \u201cAllow Scripts to Write Files and Access Network\u201d. Then restart it and open Window \u2192 AutoCaption.jsx.`, 0);
 });
+
+/* ---------- Models to download ---------- */
+const gb = n => n >= 1 ? `${n.toFixed(1)} GB` : `${Math.round(n * 1000)} MB`;
+const modelRow = key => $(`#p-models [data-m="${CSS.escape(key)}"]`);
+async function fillModels() {
+  const { card, problem, models, waiting } = await call('models'), at = document.activeElement.closest('[data-m]')?.dataset.m;
+  $('#m-card').textContent = problem || `For this PC’s card: ${card}`;
+  $$('[data-programs]').forEach(p => {
+    const size = models.find(m => m.kind === p.dataset.programs).programs;
+    p.hidden = !size; p.textContent = `The first one also brings the programs that run it, ${gb(size)}.`;
+  });
+  const row = m => {
+    const alone = !$(`[data-programs="${m.kind}"]`), size = m.size - m.programs, busy = waiting.includes(m.key);
+    const about = [m.there ? '' : alone ? gb(m.size) : size ? gb(size) : `${gb(m.programs)}, only the programs`, m.about].filter(Boolean).join(' · ');
+    return `<li data-m="${esc(m.key)}"><b>${esc(m.title)}${m.best ? '<span>Recommended</span>' : ''}</b><small>${busy ? 'Waiting' : esc(about)}</small>${busy ? `<progress max="1" value="0" aria-label="${esc(m.title)}"></progress>` : ''}
+      ${m.there ? `<span class="has">${icon('check')}Downloaded</span>` : busy ? `<button class="btn small" data-stop aria-label="Stop downloading ${esc(m.title)}">Stop</button>`
+        : problem ? '<span></span>' : m.fits ? `<button class="btn small" data-get aria-label="Download ${esc(m.title)}">Download</button>` : `<small>Needs a ${m.needs} GB card</small>`}</li>`;
+  };
+  $$('.models').forEach(ul => { ul.innerHTML = models.filter(m => m.kind === ul.dataset.kind).map(row).join(''); });
+  const speaker = models.find(m => m.kind === 'speaker');
+  $('#m-token').hidden = !!problem || speaker.there || waiting.includes(speaker.key);
+  if (at) ($('button', modelRow(at)) || $('#p-models [data-close]')).focus();
+}
+async function getModel(key) {
+  const needs = modelRow(key).parentElement.dataset.kind === 'speaker', token = $('#m-tokenbox').value.trim();
+  if (needs && !token) { toast('Paste the Hugging Face token first'); $('#m-tokenbox').focus(); return; }
+  await call('get_model', key, needs ? token : null);
+  if (needs) $('#m-tokenbox').value = '';
+  await fillModels();
+}
+$('#p-models').addEventListener('click', e => {
+  const b = e.target.closest('[data-get], [data-stop]'); if (!b) return;
+  const key = b.closest('[data-m]').dataset.m;
+  if (b.matches('[data-get]')) getModel(key); else { b.disabled = true; call('stop_model', key).then(fillModels); }
+});
+$('#m-token').addEventListener('submit', e => { e.preventDefault(); getModel($('[data-kind="speaker"] [data-m]').dataset.m); });
+$('#set-get').addEventListener('click', () => openPanel('p-models'));
+function modelProgress({ key, stage, p }) {
+  const row = modelRow(key), bar = row && $('progress', row); if (!bar) return;
+  $('small', row).textContent = p === null ? stage : `${stage}, ${Math.floor(p * 100)}%`;
+  if (p !== null) bar.value = p;
+}
+async function modelEnded({ key, error, stopped }) {
+  setInit(await call('init'));
+  if ($('#p-models').matches('.open')) await fillModels();
+  if ($('#p-tr').matches('.open')) fillTranscribe();
+  if (error) toast(error, 0); else if (!stopped) toast('The model is ready', 5000);
+}
 
 /* ---------- Main loop ---------- */
 function frame(now) {

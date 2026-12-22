@@ -121,12 +121,20 @@ class Jobs(Job):
         self.assertEqual((T.text(t["lines"][0]), list(t["speakers"])), ("one two three", ["S1"]))
         self.assertIn("out of memory", dict(self.events)["warning"])
 
-    def test_what_cant_work_stops_before_listening(self):
+    def test_without_the_speaker_model_there_is_one_speaker(self):
         for key in ("diarize_python", "pyannote"):
             self.missing = (key,)
-            with self.assertRaises(config.Problem):
-                self.run_job()
+            self.assertEqual(list(self.run_job()["speakers"]), ["S1"])
+            self.assertIn("the speaker model isn't there", self.said("note")[-1])
+        self.assertNotIn("diarize_worker.py", self.started)
+
+    def test_what_cant_work_stops_before_listening(self):
+        self.missing = ("whisper_python",)
+        with self.assertRaisesRegex(config.Problem, "Whisper Python not found"):
+            self.run_job()
         self.missing = ()
+        with self.assertRaisesRegex(config.Problem, "denoise model isn't there"):
+            self.run_job(denoise=True)
         with self.assertRaisesRegex(config.Problem, "no sound track 2"):
             self.run_job(track=2)
         with self.assertRaisesRegex(config.Problem, "fewest Speakers"):

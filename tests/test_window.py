@@ -364,7 +364,9 @@ class Window(unittest.TestCase):
         api._window.wait("close", 4)                # so the next time it is asked again
         api._asked, api._ending = None, True        # Windows shuts down
         self.assertTrue(api._closing())
-        api._ending, api._busy, api._exporting = False, None, True
+        api._ending, api._busy, api._gets = False, None, {"whisper-large-v3": None}
+        self.assertEqual((api.win_close(), api._window.closed), ({"busy": "download"}, False))
+        api._gets, api._exporting = {}, True
         self.assertEqual((api.win_close(), api._window.closed), ({"busy": "export"}, False))
         api._exporting = False
         with config.job_lock("Transcribing"):       # an AI's job, through the window's address
@@ -377,6 +379,36 @@ class Window(unittest.TestCase):
         self.assertIsNone(api.win_close(True))
         self.assertTrue(api._window.closed)
         self.assertEqual(config.load()["window"], {"x": 10, "y": 20, "w": 1200, "h": 800, "max": False})
+
+    def test_models_download_one_after_the_other(self):
+        api, big, small, started, go = gui.Api(), "whisper-large-v3", "whisper-large-v3-turbo", [], threading.Event()
+        api._window = Page(api)
+
+        def get(key, token, on):
+            started.append((key, token))
+            on("stage", "Downloading")
+            while not go.wait(0.01):
+                on("progress", 0.5)
+            if key == small:
+                raise Problem("no space")
+        with mock.patch.object(gui.models, "get", get):
+            api.get_model(big, "hf_x")
+            api._window.wait("model")
+            api.get_model(small)
+            api.get_model(small)                    # twice is once
+            self.assertEqual((api.models()["waiting"], started), ([big, small], [(big, "hf_x")]))
+            api.stop_model(small)
+            self.assertEqual(api.models()["waiting"], [big])
+            api.stop_model(big)
+            self.assertEqual(api._window.wait("models"), {"key": big, "error": None, "stopped": True})
+            api._getter.join(5)
+            go.set()
+            api.get_model(big)
+            api.get_model(small)
+            self.assertEqual(api._window.wait("models", 3), {"key": small, "error": "no space", "stopped": False})
+            api._getter.join(5)
+        self.assertEqual(([k for k, _ in started], api.models()["waiting"], api._getter.is_alive()), ([big, big, small], [], False))
+        self.assertRaises(Problem, api.get_model, "nothing")
 
     def test_place(self):
         one, two = (0, 0, 1920, 1032), (1920, 0, 1280, 984)

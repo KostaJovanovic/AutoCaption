@@ -26,7 +26,7 @@ try:
 except ImportError:
     webview = None          # main() says so in a message box: started without a console, an error here would show nowhere
 
-from . import captions as C, config, export as E, mcpserver, media as M, panels, tidy, transcribe, transcript as T
+from . import captions as C, config, export as E, mcpserver, media as M, models, panels, tidy, transcribe, transcript as T
 from .config import APP, Problem
 from .view import UNDO_STEPS, Edits, _track, view
 
@@ -115,6 +115,7 @@ class Api(Edits):
         self._stop = False          # Cancel was pressed
         self._heard = False         # this job wrote down some words
         self._exporting = False
+        self._gets, self._getter, self._get_stop = {}, None, False      # models to download (key -> token); the first one is running
         self._waiting = None        # a file sent here during a job: opened when it ends
         self._mtime = None          # the Transcript file's time after our own last save
         self._mcp, self._mcp_problem = None, None
@@ -551,6 +552,63 @@ class Api(Edits):
     def install_ae(self):
         return [str(d) for d in panels.install_ae()]
 
+    # models to download: one at a time, in the order they were asked for, also while a job runs
+    def models(self):
+        with self._lock:
+            waiting = list(self._gets)
+        return {**models.offers(self._s()), "waiting": waiting}
+
+    def get_model(self, key, token=None):
+        models.find(key)
+        with self._lock:
+            if key in self._gets:
+                return
+            self._gets[key] = token
+            if len(self._gets) == 1:
+                self._getter = threading.Thread(target=self._get_models, daemon=True)
+                self._getter.start()
+
+    def _get_models(self):
+        last = False
+        while not last:
+            with self._lock:
+                key, token = next(iter(self._gets.items()))
+                self._get_stop = False
+            stage, sent = "", 0
+
+            def on(kind, data):
+                nonlocal stage, sent
+                if self._get_stop or self._quit:
+                    raise Stop()
+                if kind == "stage":
+                    stage, data, sent = data, None, 0
+                if time.monotonic() - sent > 0.25:
+                    sent = time.monotonic()
+                    self._emit("model", {"key": key, "stage": stage, "p": data})
+            error = None
+            try:
+                models.get(key, token, on)
+            except Exception as e:
+                if not self._get_stop:          # else it was stopped in mid-work
+                    if not isinstance(e, Problem):
+                        config.log(traceback.format_exc())
+                    error = str(e) if isinstance(e, Problem) else f"{type(e).__name__}: {e}"
+            with self._lock:
+                self._gets.pop(key)
+                last = not self._gets       # then the next one asked for starts a thread of its own
+                stopped = self._get_stop
+            self._emit("models", {"key": key, "error": error, "stopped": stopped})
+        self._flash()
+
+    def stop_model(self, key):
+        """Stop this download, or take it off the list. What has arrived is kept for the next time."""
+        with self._lock:
+            if key != next(iter(self._gets), None):
+                self._gets.pop(key, None)
+                return
+            self._get_stop = True
+        config.stop_children(self._getter.ident)
+
     def set_dark(self, dark):
         """The window frame follows the app's theme."""
         _dwm(self._hwnd, 20, 1 if dark else 0)
@@ -577,7 +635,7 @@ class Api(Edits):
         """The page has saved what was typed: close the window, unless a job runs ({"busy": which}; "job" is one an AI
         started here)."""
         self._asked = None
-        busy = self._busy or ("job" if config.JOB else "export" if self._exporting else None)
+        busy = self._busy or ("job" if config.JOB else "export" if self._exporting else "download" if self._gets else None)
         if busy and not force:
             return {"busy": busy}
         self._quit = True
@@ -885,6 +943,6 @@ def _open_window(path, pipe):
     media_srv.shutdown()
     media_srv.server_close()
     config.stop_children()
-    for work in (api._worker, api._exporter):
+    for work in (api._worker, api._exporter, api._getter):
         if work:
             work.join(5)

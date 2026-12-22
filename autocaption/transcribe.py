@@ -40,7 +40,8 @@ def parse_clip(clip):
 def _python(s, key, name):
     p = config.runtime(s, key)
     if not p.exists():
-        raise Problem(f"{name} not found: {p}. Set it in Settings → Runtimes.")
+        raise Problem(f"{name} not found: {p}. It comes with a model downloaded in Settings → Models, or set it in "
+                      "Settings → Runtimes.")
     return p
 
 
@@ -139,10 +140,9 @@ def run(media, options=None, on_event=print, force=False):
         on_event("note", f"{model.name} only knows Serbian, so the language is set to sr.")
     # all checked now, so a missing part doesn't show up only after the listening
     whisper_python = _python(s, "whisper_python", "Whisper Python")
-    diarize_python = _python(s, "diarize_python", "Speaker Python")
-    pyannote = config.runtime(s, "pyannote")
-    if not pyannote.exists():
-        raise Problem(f"The speaker model isn't at {pyannote}. Check the models folder in Settings → Models.")
+    diarize_python, pyannote = config.runtime(s, "diarize_python"), config.runtime(s, "pyannote")
+    if o["denoise"] and not (Path(s["models"]) / "uvr" / "Kim_Vocal_2.onnx").exists():
+        raise Problem("The denoise model isn't there. Download it in Settings → Models, or turn Denoise with AI off.")
     n = None if o["speakers"] in (None, "", "auto") else int(o["speakers"])
     if not n and o["min_speakers"] and o["max_speakers"] and o["min_speakers"] > o["max_speakers"]:
         raise Problem(f"The fewest Speakers ({o['min_speakers']}) can't be more than the most ({o['max_speakers']}).")
@@ -235,23 +235,27 @@ def run(media, options=None, on_event=print, force=False):
             raise Problem("Whisper heard no speech in this file.")
         on_event("progress", 0.9)
 
-        on_event("stage", "Telling speakers apart")
-        turns, told_apart = [], True
-        try:
-            p = _worker(diarize_python, "diarize_worker.py",
-                        {"wav": str(wav), "model": str(pyannote), "num": n, "allow_cpu": force,
-                         "min": o["min_speakers"], "max": o["max_speakers"], "offset": offset})
-            procs.append(p)
-            for m in _messages(p, "Speaker detection"):
-                if "ready" in m:
-                    on_event("stage", f"Telling speakers apart{_where(m)}")
-                turns = m.get("turns", turns)
-        except (Problem, OSError) as e:     # the words took the time; they are kept
-            if getattr(e, "force", False):
-                raise                       # the user may choose the processor; nothing is heard twice
-            told_apart = False
-            # after Cancel (which stops the worker) this raises, so a cancelled run isn't saved as one Speaker
-            on_event("warning", f"The speakers couldn't be told apart, so every Line is Speaker 1. {e}")
+        turns, told_apart = [], diarize_python.exists() and pyannote.exists()
+        if told_apart:
+            on_event("stage", "Telling speakers apart")
+            try:
+                p = _worker(diarize_python, "diarize_worker.py",
+                            {"wav": str(wav), "model": str(pyannote), "num": n, "allow_cpu": force,
+                             "min": o["min_speakers"], "max": o["max_speakers"], "offset": offset})
+                procs.append(p)
+                for m in _messages(p, "Speaker detection"):
+                    if "ready" in m:
+                        on_event("stage", f"Telling speakers apart{_where(m)}")
+                    turns = m.get("turns", turns)
+            except (Problem, OSError) as e:     # the words took the time; they are kept
+                if getattr(e, "force", False):
+                    raise                       # the user may choose the processor; nothing is heard twice
+                told_apart = False
+                # after Cancel (which stops the worker) this raises, so a cancelled run isn't saved as one Speaker
+                on_event("warning", f"The speakers couldn't be told apart, so every Line is Speaker 1. {e}")
+        else:
+            on_event("note", "Every Line is Speaker 1: the speaker model isn't there. Once it is downloaded (Settings → Models), "
+                             "Transcribe again only has to tell the speakers apart.")
     finally:
         for p in procs:
             config.kill(p)

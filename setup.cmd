@@ -26,11 +26,7 @@ for %%a in (%*) do if /i "%%~a"=="--yes" (
 choice /m "Install it now"
 if errorlevel 2 exit /b 1
 :python
-setlocal
-rem the token that AutoCaption-Setup.exe hands to setup.py isn't for winget
-set "AUTOCAPTION_SETUP_TOKEN="
 winget install -e --id Python.Python.3.14 --source winget %AGREE% || goto failed
-endlocal
 set "PY=py -3.14"
 
 :run

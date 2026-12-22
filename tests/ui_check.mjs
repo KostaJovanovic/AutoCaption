@@ -77,6 +77,7 @@ try {
     await panel('p-tr'); await js(`document.querySelector('.adv').open = true`); await sleep(400); await look();
     await panel('p-style'); await sleep(500); await js(`['#s-sh', '#s-box'].forEach(b => { const s = document.querySelector(b); if (!s.checked) s.click(); })`); await sleep(400); await look();
     await panel('p-export'); await look();
+    await rpc('get_model', 'whisper-large-v3-turbo'); await panel('p-models'); await look(); await rpc('stop_model', 'whisper-large-v3-turbo'); await sleep(200);
     await panel('p-set'); await js(`document.querySelector('[data-help="mcp"]').click()`); await look();
     await js(`closePanels(); tip.innerHTML = '<span>Undo</span><kbd>Ctrl+Z</kbd>'; tip.classList.add('show')`); await sleep(300); await look();
     const rows = [...pairs.values()].sort((a, b) => a.ratio / a.need - b.ratio / b.need);

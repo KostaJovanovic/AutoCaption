@@ -106,9 +106,7 @@ namespace AutoCaption
         public string title { get; set; }
         public string why { get; set; }
         public double size { get; set; }        // GB
-        public string[] needs { get; set; }
         public bool must { get; set; }
-        public bool most { get; set; }
         public bool there { get; set; }
 
         public static string Size(double gb)
@@ -128,13 +126,11 @@ namespace AutoCaption
             Item = item;
             this.strong = strong;
             this.body = body;
-            Text = item.title + ", " + Amount() + ": " + item.why;     // for screen readers
-            Checked = item.must || item.key == "ffmpeg";        // the big downloads are the user's choice
+            Text = item.title + ", " + Item.Size(item.size) + ": " + item.why;     // for screen readers
+            Checked = true;
             Enabled = !item.must;
             Cursor = Cursors.Hand;
         }
-
-        string Amount() { return (Item.most ? "up to " : "") + Item.Size(Item.size); }
 
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -151,11 +147,11 @@ namespace AutoCaption
                                              new PointF(ring + side * .77f, top + side * .32f) });
             const TextFormatFlags line = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
             int x = side + 2 * ring + Look.Px(6), w = TextRenderer.MeasureText(Item.title, strong).Width,
-                size = TextRenderer.MeasureText(Amount(), body).Width;
+                size = TextRenderer.MeasureText(Item.Size(Item.size), body).Width;
             TextRenderer.DrawText(g, Item.title, strong, new Rectangle(x, 0, w, Height), Look.Ink, line);
             TextRenderer.DrawText(g, Item.why, body, new Rectangle(x + w, 0, Width - x - w - size, Height), Look.Muted, line);
             // DrawText leaves some room at the end, which would keep it from the edge
-            TextRenderer.DrawText(g, Amount(), body, new Rectangle(Width - size, 0, size + Look.Px(4), Height), Look.Ink, line | TextFormatFlags.Right);
+            TextRenderer.DrawText(g, Item.Size(Item.size), body, new Rectangle(Width - size, 0, size + Look.Px(4), Height), Look.Ink, line | TextFormatFlags.Right);
         }
     }
 
@@ -327,8 +323,7 @@ namespace AutoCaption
     {
         // the steps setup.py always ends with (tests/test_setup.py compares the titles)
         static readonly string[] LastSteps = { "Shortcut", "Check" };
-        const int Needed = 30, Roomy = 40;      // GB
-        const double Unpacked = 1.5;            // on the disk it all takes about this much more than its download
+        const int Roomy = 40;                   // GB: the models that are downloaded later in the app go into its folder
         const int NoPython = 3;                 // setup.cmd --check ends with it
         const int W = 600, Side = 32, Inner = W - 2 * Side;
 
@@ -339,12 +334,11 @@ namespace AutoCaption
             Environment.GetFolderPath(Environment.SpecialFolder.Programs) };
 
         internal readonly Panel Page1 = new Panel(), Page2 = new Panel(), ListPage = new Panel();
-        internal readonly Field Folder, Token, Log;
+        internal readonly Field Folder, Log;
         internal readonly FlatButton Main = new FlatButton("", true);
-        internal readonly Label Space, Message, Title, About, Ask, Already, Total, ListMessage;
+        internal readonly Label Space, Message, Title, About, Ask, Already, Total;
         internal readonly List<Tick> Ticks = new List<Tick>();
         readonly Panel rows = new Panel { AutoScroll = true };
-        readonly LinkLabel links;
         internal readonly FlatButton next =new FlatButton("Continue", true), stop = new FlatButton("Stop", false),
             back = new FlatButton("Back", false), download = new FlatButton("Download and install", true);
         readonly Bar bar = new Bar();
@@ -353,7 +347,7 @@ namespace AutoCaption
         readonly Font body = Look.Type("Segoe UI", 13.5f), strong = Look.Type("Segoe UI Semibold", 13.5f),
             big = Look.Type("Segoe UI Semibold", 21);
 
-        string folder, models, last;            // models: the folder they go into
+        string folder, last;
         internal Tree Running;
         bool checking;                          // it runs setup.cmd --check
         Lines lines;
@@ -387,7 +381,7 @@ namespace AutoCaption
 
             const int browse = 100;
             Words(Page1, "Install AutoCaption", big, Look.Ink, 24, Inner, 32);
-            Words(Page1, "It needs an NVIDIA graphics card and about " + Needed + " GB of disk space.", body, Look.Muted, 60, Inner, 22);
+            Words(Page1, "It needs an NVIDIA graphics card. The models you then pick in the app take 5 to 25 GB in this folder.", body, Look.Muted, 60, Inner, 40);
             Words(Page1, "Folder", strong, Look.Ink, 102, Inner, 22);
             Folder = new Field("Folder", body);
             Put(Page1, Folder, Side, 126, Inner - browse - 8, 34);
@@ -402,20 +396,6 @@ namespace AutoCaption
             Already = Words(ListPage, "", body, Look.Muted, 60, Inner, 22);
             ListPage.Controls.Add(rows);
             Total = Words(ListPage, "", strong, Look.Ink, 0, Inner, 22);
-            ListMessage = Words(ListPage, "", body, Look.Danger, 0, Inner - 280, 44);
-            ListMessage.TextAlign = ContentAlignment.MiddleLeft;
-            links = new LinkLabel { Font = body, ForeColor = Look.Muted, LinkColor = Look.Blue, ActiveLinkColor = Look.Ink,
-                                    VisitedLinkColor = Look.Blue, LinkBehavior = LinkBehavior.HoverUnderline,
-                                    Text = "Agree to its terms, make a Hugging Face token (kind Read) and paste it here:" };
-            links.Links.Clear();
-            Link(links, "Agree to its terms", "https://huggingface.co/pyannote/speaker-diarization-community-1");
-            Link(links, "make a Hugging Face token", "https://huggingface.co/settings/tokens");
-            links.LinkClicked += (s, e) => Process.Start((string)e.Link.LinkData);
-            Token = new Field("Hugging Face token", body);
-            Token.Box.UseSystemPasswordChar = true;
-            Token.Box.TextChanged += delegate { ShowTotal(); };
-            rows.Controls.Add(links);
-            rows.Controls.Add(Token);
 
             Title = Words(Page2, "", big, Look.Ink, 24, Inner, 32);
             About = Words(Page2, "", body, Look.Muted, 60, Inner, 22);
@@ -473,11 +453,6 @@ namespace AutoCaption
             var label = new Label { Text = text, Font = font, ForeColor = color, UseMnemonic = false };
             Put(page, label, Side - 3, y, w + 6, h);
             return label;
-        }
-
-        static void Link(LinkLabel label, string words, string address)
-        {
-            label.Links.Add(label.Text.IndexOf(words), words.Length, address);
         }
 
         // --- page 1: the folder ---
@@ -608,7 +583,7 @@ namespace AutoCaption
             json = new List<string>();
             Title.Text = "Checking this PC";
             About.Text = "Looking for what is already there.";
-            Start("--check", "");
+            Start("--check");
         }
 
         void Checked(int code)
@@ -622,18 +597,12 @@ namespace AutoCaption
                 Main.Focus();
                 return;
             }
-            models = folder;
             if (code == NoPython)
                 using (var list = new StreamReader(Resource("items.txt")))      // the same list, from when this was built
                     json = list.ReadToEnd().Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries).ToList();
             var read = new JavaScriptSerializer();
             var items = new List<Item>();
-            foreach (string line in json)
-            {
-                var item = read.Deserialize<Item>(line);
-                if (item.key != null) items.Add(item);
-                else models = (string)read.Deserialize<Dictionary<string, object>>(line)["models"];
-            }
+            foreach (string line in json) items.Add(read.Deserialize<Item>(line));
 
             if (code == NoPython) foreach (var item in items) item.there = There(item.key);
             var before = Ticks.ToDictionary(t => t.Item.key, t => t.Checked);       // after Back, what they had ticked
@@ -643,7 +612,7 @@ namespace AutoCaption
             {
                 var tick = new Tick(item, strong, body);
                 if (before.ContainsKey(item.key)) tick.Checked = before[item.key];
-                tick.CheckedChanged += delegate { Follow(tick); };
+                tick.CheckedChanged += delegate { ShowTotal(); };
                 Ticks.Add(tick);
                 rows.Controls.Add(tick);
             }
@@ -668,78 +637,30 @@ namespace AutoCaption
                                             TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height;
         }
 
-        bool following;
-
-        /// <summary>Ticking one ticks what it needs; unticking one unticks what needs it.</summary>
-        void Follow(Tick changed)
-        {
-            if (following) return;
-            following = true;
-            for (bool more = true; more;)
-            {
-                more = false;
-                foreach (var one in Ticks.Where(t => t.Checked))
-                    foreach (var other in Ticks.Where(t => !t.Checked && one.Item.needs.Contains(t.Item.key)).ToList())
-                    {
-                        if (changed.Checked) other.Checked = true;
-                        else one.Checked = false;
-                        more = true;
-                    }
-            }
-            following = false;
-            ArrangeRows();
-            ShowTotal();
-        }
-
-        /// <summary>Puts the rows under each other, with the token under the speaker model. Gives their height together.</summary>
+        /// <summary>Puts the rows under each other. Gives their height together.</summary>
         int ArrangeRows()
         {
-            int y = Already.Bottom + Look.Px(12), tab = 0;
+            int y = Already.Bottom + Look.Px(12), all = Ticks.Count * Look.Px(30);
             rows.SetBounds(Look.Px(Side - 3), y, Look.Px(Inner + 3), Look.Px(high - 124) - y);
-            bool token = Ticks.Any(t => t.Item.key == "speaker" && t.Checked);
-            links.Visible = Token.Visible = token;
-            int all = Ticks.Count * Look.Px(30) + (token ? Look.Px(74) : 0);
-            int w = rows.Width - (all > rows.Height ? SystemInformation.VerticalScrollBarWidth + Look.Px(6) : 0), indent = Look.Px(30);
+            int w = rows.Width - (all > rows.Height ? SystemInformation.VerticalScrollBarWidth + Look.Px(6) : 0);
             y = rows.AutoScrollPosition.Y;
             foreach (var tick in Ticks)
             {
                 tick.SetBounds(0, y, w, Look.Px(30));
-                tick.TabIndex = tab++;
                 y += tick.Height;
-                if (!token || tick.Item.key != "speaker") continue;
-                links.SetBounds(indent - Look.Px(1), y, w - indent, Look.Px(22));
-                Token.SetBounds(indent, y + Look.Px(26), w - indent, Look.Px(34));
-                links.TabIndex = tab++;
-                Token.TabIndex = tab++;
-                y += Look.Px(74);
             }
             Total.Top = Look.Px(high - 110);
-            ListMessage.Top = Look.Px(high - 76);
             Put(ListPage, back, W - Side - 170 - 8 - 76, high - 71, 76, 34);
             Put(ListPage, download, W - Side - 170, high - 71, 170, 34);
             return all;
         }
 
-        void ShowTotal()
-        {
-            var ticked = Ticks.Where(t => t.Checked).Select(t => t.Item).ToList();
-            double gb = ticked.Sum(i => i.size);
-            double? free = Free(models);
-            Total.Text = (ticked.Any(i => i.most) ? "Up to " : "") + Item.Size(gb) + " to download"
-                + (free == null ? "" : string.Format(", {0:0} GB free on {1}:", Math.Floor(free.Value), char.ToUpper(models[0])));
-            ListMessage.Text = free < gb * Unpacked ? string.Format("Not enough space: it takes about {0:0} GB.", Math.Ceiling(gb * Unpacked)) : "";
-        }
+        void ShowTotal() { Total.Text = Item.Size(Ticks.Where(t => t.Checked).Sum(t => t.Item.size)) + " to download"; }
 
         internal void Download()
         {
             chosen = Ticks.Where(t => t.Checked).Select(t => t.Item).ToList();
             leftOut = Ticks.Where(t => !t.Checked).Select(t => t.Item).ToList();
-            if (chosen.Any(i => i.key == "speaker") && Token.Box.Text.Trim() == "")
-            {
-                ListMessage.Text = "Paste the token, or untick the speaker model.";
-                Token.Box.Focus();
-                return;
-            }
             Run();
         }
 
@@ -747,7 +668,7 @@ namespace AutoCaption
 
         /// <summary>The folder's own setup.cmd, hidden. The folder is only the working directory, never on the command line, so
         /// its name can hold anything. "set /p" waits until the standard input is closed.</summary>
-        internal static ProcessStartInfo Command(string folder, string args, string token)
+        internal static ProcessStartInfo Command(string folder, string args)
         {
             var how = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
                 "/d /s /c \"set /p AC=& call .\\setup.cmd " + args + " 2>&1\"")
@@ -755,10 +676,8 @@ namespace AutoCaption
                 WorkingDirectory = folder, UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardInput = true, RedirectStandardOutput = true, StandardOutputEncoding = new UTF8Encoding(false),
             };
-            how.EnvironmentVariables["AUTOCAPTION_SETUP_TOKEN"] = token;
             how.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
             how.EnvironmentVariables["PYTHONUNBUFFERED"] = "1";
-            how.EnvironmentVariables["TQDM_POSITION"] = "-1";       // Hugging Face shows progress only in a console without it
             return how;
         }
 
@@ -774,17 +693,16 @@ namespace AutoCaption
             Log.Box.Clear();
             clock.Restart();
             ShowStep();
-            Start("--yes --only=" + string.Join(",", chosen.Select(i => i.key)),
-                  chosen.Any(i => i.key == "speaker") ? Token.Box.Text.Trim() : "");
+            Start("--yes --only=" + string.Join(",", chosen.Select(i => i.key)));
         }
 
         /// <summary>Starts setup.cmd; Checked() or Finish() gets its exit code.</summary>
-        void Start(string args, string token)
+        void Start(string args)
         {
             lines = new Lines();
             last = "";
             Footer(false, null, null);
-            try { Running = new Tree(Command(folder, args, token)); }
+            try { Running = new Tree(Command(folder, args)); }
             catch (Exception e)
             {
                 last = e.Message;
@@ -856,9 +774,8 @@ namespace AutoCaption
 
         void Finish(int code)
         {
-            bool speakersOpen = open.Count == 1 && chosen.Any(i => i.key == "speaker" && i.title == open[0]);
             string link = Path.Combine(folder, "AutoCaption.lnk");
-            if (code == 0 || speakersOpen)
+            if (code == 0)
             {
                 Title.Text = "AutoCaption is ready";
                 About.Text = "It is on the desktop and in the Start menu.";
@@ -868,9 +785,7 @@ namespace AutoCaption
                 }
                 catch (Exception) { About.Text = "To open it later, use the AutoCaption shortcut in " + folder + "."; }
                 if (chosen.Count + leftOut.Count == 0) About.Text = "Nothing was missing. " + About.Text;
-                if (speakersOpen)
-                    About.Text = "It doesn't tell the speakers apart yet. "
-                        + (reasons.ContainsKey(open[0]) ? reasons[open[0]] + " " : "") + "Then run this Setup again.";
+                About.Text += "\nIt offers the models that transcribe when you open a video.";
                 if (leftOut.Count > 0)
                     About.Text += "\nLeft out: " + string.Join(", ", leftOut.Select(i => i.title)) + ". To add them, run this Setup again.";
                 // through Explorer, which knows the PATH that the installers have just changed

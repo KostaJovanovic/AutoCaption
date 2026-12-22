@@ -36,7 +36,7 @@ def items_list():
     """What setup.cmd --check would print, for a PC without Python, where it can't run."""
     WORK.mkdir(parents=True, exist_ok=True)
     path = WORK / "items.txt"
-    path.write_text("\n".join(json.dumps({**i, "there": False}) for i in setup.items()), "utf-8")
+    path.write_text("\n".join(json.dumps({**i, "there": False}) for i in setup.ITEMS), "utf-8")
     return path
 
 
