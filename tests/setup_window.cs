@@ -181,8 +181,10 @@ namespace AutoCaption
             Check(log.Contains(folder) && log.Contains("token 'hf_secret'") && log.Contains("input ''"), "what setup.cmd gets");
             Check(File.Exists(Path.Combine(links, "AutoCaption.lnk")), "the shortcut");
             Check(SetupWindow.UsualFolder() == folder, "the folder is remembered");
-            SendMessage(w.Handle, 0x127, (IntPtr)0x10002, IntPtr.Zero);     // as after a Tab: the focus ring shows
+            Check(w.Main.Focused, "the keyboard is at the button, not at " + w.ActiveControl);
             Picture(w, w.Page2, "3 ready" + end);
+            SendMessage(w.Handle, 0x127, (IntPtr)0x10002, IntPtr.Zero);     // as after a Tab: the focus ring shows
+            Picture(w, w.Page2, "3 ready with keyboard" + end);
             w.Close();
 
             // something failed, and works the second time
