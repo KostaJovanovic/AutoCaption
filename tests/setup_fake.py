@@ -7,7 +7,7 @@ import sys
 import time
 from pathlib import Path
 
-how, there = os.environ["FAKE"], os.environ["FAKE_THERE"].split(",")
+how, there = os.environ["FAKE"], os.environ.get("FAKE_THERE", "").split(",")
 sys.stderr.reconfigure(line_buffering=True)
 items = [json.loads(line) for line in Path(__file__).with_name("items.txt").read_text("utf-8").splitlines()]
 

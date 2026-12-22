@@ -154,7 +154,8 @@ namespace AutoCaption
                 size = TextRenderer.MeasureText(Amount(), body).Width;
             TextRenderer.DrawText(g, Item.title, strong, new Rectangle(x, 0, w, Height), Look.Ink, line);
             TextRenderer.DrawText(g, Item.why, body, new Rectangle(x + w, 0, Width - x - w - size, Height), Look.Muted, line);
-            TextRenderer.DrawText(g, Amount(), body, new Rectangle(Width - size, 0, size, Height), Look.Ink, line | TextFormatFlags.Right);
+            // DrawText leaves some room at the end, which would keep it from the edge
+            TextRenderer.DrawText(g, Amount(), body, new Rectangle(Width - size, 0, size + Look.Px(4), Height), Look.Ink, line | TextFormatFlags.Right);
         }
     }
 
@@ -707,8 +708,8 @@ namespace AutoCaption
             double gb = ticked.Sum(i => i.size);
             double? free = Free(models);
             Total.Text = (ticked.Any(i => i.most) ? "Up to " : "") + Item.Size(gb) + " to download"
-                + (free == null ? "" : ", " + Item.Size(free.Value) + " free on " + char.ToUpper(models[0]) + ":");
-            ListMessage.Text = free < gb * Unpacked ? "Not enough space: it takes about " + Item.Size(gb * Unpacked) + "." : "";
+                + (free == null ? "" : string.Format(", {0:0} GB free on {1}:", Math.Floor(free.Value), char.ToUpper(models[0])));
+            ListMessage.Text = free < gb * Unpacked ? string.Format("Not enough space: it takes about {0:0} GB.", Math.Ceiling(gb * Unpacked)) : "";
         }
 
         internal void Download()

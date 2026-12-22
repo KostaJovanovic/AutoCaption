@@ -45,9 +45,9 @@ This way you see each step and say yes or no to it.
    Windows doesn't ask about each file later. Then unpack it into a folder you can write to, not Program Files.
 2. Double-click `setup.cmd`.
 
-It looks for Python (and offers to install it), lists what is missing, then goes through what the app needs: pywebview, FFmpeg, the models folder,
-the Python environments for Whisper and for the speakers, the models, llama.cpp and a shortcut. `.\setup.cmd --dry-run` in a
-terminal shows every command and changes nothing.
+It looks for Python (and offers to install it), lists what is missing, then goes through what the app needs: pywebview,
+FFmpeg, the models folder, the Python environments for Whisper and for the speakers, the models, llama.cpp and a shortcut.
+`.\setup.cmd --dry-run` in a terminal shows every command and changes nothing.
 
 To build the exe yourself: `py -3.14 installer/build.py` in a copy made with git. It uses the compiler that comes with
 Windows.

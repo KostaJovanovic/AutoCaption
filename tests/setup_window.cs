@@ -182,7 +182,7 @@ namespace AutoCaption
             var w = Listed(folder, "ready", "python");
             all = Ticked(w);
             Check(all == "pywebview,ffmpeg,speech-programs,speaker-programs,speech,speaker,text,denoise,llama", "all missing: " + all);
-            Check(w.Already.Text == "Already there: Python." && w.Total.Text.StartsWith("15.0 GB to download, 250.0 GB free on "), w.Total.Text);
+            Check(w.Already.Text == "Already there: Python." && w.Total.Text.StartsWith("15.0 GB to download, 250 GB free on"), w.Total.Text);
             Check(w.Token.Visible && w.ListMessage.Text == "", "the token");
             Func<string, Tick> tick = key => w.Ticks.First(t => t.Item.key == key);
             Check(!tick("pywebview").Enabled && tick("ffmpeg").Enabled, "what can't be left out");
