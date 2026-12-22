@@ -1,6 +1,5 @@
 # What goes online with the website: nothing but this
 *
-!/_redirects
 !/web/
 !/web/*
 !/ui/
