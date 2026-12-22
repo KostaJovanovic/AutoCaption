@@ -1,6 +1,6 @@
 // How the website cuts the sound for Whisper (web/listen.js), without the model. Run: node tests/listen.mjs
 import assert from 'node:assert/strict';
-import { loud, missed, pieces } from '../web/listen.js';
+import { loud, missed, pieces, stuck } from '../web/listen.js';
 
 const RATE = 16000;
 /** Sound with these [from, to, loudness] seconds in it, over a faint noise. */
@@ -28,4 +28,10 @@ const words = (a, z) => Array.from({ length: Math.round((z - a) * 2) }, (_, i) =
 assert.deepEqual(missed(talk, piece, [...words(1, 8), ...words(10, 14), ...words(16, 28)]), [], 'all heard');
 assert.deepEqual(missed(talk, piece, [...words(1, 8), ...words(16, 28)]).length, 1, 'an answer was left out');
 assert.deepEqual(missed(talk, piece, [['Yes.', 1, 27]]).map(p => p[1]), [1400], 'one word stretched over the rest');
+
+const kept = said => said.split(' ').filter((w, i, all) => !stuck(all.slice(0, i + 1))).join(' ');
+assert.equal(kept('no no no no no no way'), 'no no no way', 'one word over and over');
+assert.equal(kept('and da je da je da je da je da je so'), 'and da je da je da je so', 'two words');
+assert.equal(kept('a b c a b c a b c a b c d'), 'a b c a b c a b c d', 'three words');
+assert.equal(kept('and you and me and them and us and all'), 'and you and me and them and us and all', 'a list');
 console.log('all ok');

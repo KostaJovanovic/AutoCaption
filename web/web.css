@@ -9,6 +9,7 @@
 .drop #web-note { min-height: 1.45em; font-size: 14px; font-weight: 400; overflow-wrap: anywhere; }
 /* transcribing here has no other choice than the language */
 #p-tr :is(.f:not(:has(#tr-lang)), .adv, footer label) { display: none; }
+#web-warn { color: var(--ink); font-size: 14px; font-weight: 600; margin-bottom: 0.6rem; }
 #web-add { aspect-ratio: 16 / 9; border-radius: 10px; background: var(--sunken); display: grid; place-items: center; padding: 1rem; }
 #web-add .btn { max-width: 100%; }
 #web-add span { overflow: hidden; text-overflow: ellipsis; }

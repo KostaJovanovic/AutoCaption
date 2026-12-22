@@ -91,6 +91,9 @@ The same page also makes simple transcripts: drop a video or audio file alone an
 so nothing is uploaded here either. It needs a browser with WebGPU, such as Chrome or Edge. It doesn't tell the speakers apart, doesn't
 mark the words it is unsure of, and has no Tidy-up. A file can't be over 2 GB: save its sound as an `.mp3` first.
 
+On a phone or tablet it uses a much smaller model (Whisper base, about 80 MB) on the processor. That one is bad at languages other
+than English.
+
 ## After Effects
 
 1. In AutoCaption: Settings → **Add panel to After Effects** (**Update panel** when an older one is there), or `.\AutoCaption.cmd panel install`. Windows asks for admin
@@ -160,7 +163,8 @@ AutoCaption is free software under the [GNU General Public License 3.0](LICENSE)
 It comes without the programs and models below. Setup downloads them from their makers, and their own terms apply. (The website
 loads [Pyodide](https://github.com/pyodide/pyodide), MPL 2.0, and for transcribing
 [Transformers.js](https://github.com/huggingface/transformers.js), Apache 2.0, ONNX Runtime, MIT, and
-[Whisper large-v3-turbo](https://huggingface.co/onnx-community/whisper-large-v3-turbo_timestamped), MIT.)
+[Whisper large-v3-turbo](https://huggingface.co/onnx-community/whisper-large-v3-turbo_timestamped), MIT, or
+[Whisper base](https://huggingface.co/onnx-community/whisper-base_timestamped), Apache 2.0.)
 
 | What | Licence or terms |
 |---|---|

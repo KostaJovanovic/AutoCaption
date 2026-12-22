@@ -19,7 +19,10 @@
   at('#video').insertAdjacentHTML('beforebegin', '<div id="web-add" hidden><button class="btn"><span></span></button></div>');
   // of what can be set for transcribing, only the language: first, so that the keyboard starts there
   at('#p-tr .group').prepend(at('#tr-lang').parentElement);
-  at('#p-tr .body').insertAdjacentHTML('beforeend', '<p class="note">It runs on this computer’s graphics card. The first time, it downloads the speech model (about 600 MB). It doesn’t tell speakers apart; the full app does.</p>');
+  const phone = matchMedia('(pointer: coarse)').matches;        // or a tablet: too little memory for the big speech model
+  at('#p-tr .body').insertAdjacentHTML('beforeend', phone
+    ? '<p class="note" id="web-warn">On a phone it uses a much smaller speech model, which is bad at languages other than English. For those, use this page on a PC.</p><p class="note">The first time, it downloads the model (about 80 MB). Keep the page open while it works.</p>'
+    : '<p class="note">It runs on this computer’s graphics card. The first time, it downloads the speech model (about 600 MB). It doesn’t tell speakers apart; the full app does.</p>');
   const picker = document.createElement('input');
   picker.type = 'file'; picker.multiple = true; picker.hidden = true;
   document.body.append(picker);
@@ -121,8 +124,8 @@
     },
     play_url() { at('#web-add').hidden = !!media; return address; },
     async transcribe({ language }) {
-      const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
-      if (!adapter || adapter.info?.isFallbackAdapter) throw new Error('Transcribing needs a graphics card that this browser can use (WebGPU). Try Chrome or Edge on a PC, or download the full app.');
+      const adapter = !phone && await navigator.gpu?.requestAdapter().catch(() => null);
+      if (!phone && (!adapter || adapter.info?.isFallbackAdapter)) throw new Error('Transcribing needs a graphics card that this browser can use (WebGPU). Try Chrome or Edge on a PC, or download the full app.');
       listen(language);
     },
     async cancel() { if (job) end('stopped', { view: S.view, note: 'Nothing was changed.' }); },
@@ -134,14 +137,17 @@
   };
   /* ---------- Transcribing (listen.js) ---------- */
   let job = null;         // its thread
+  let awake = null;       // keeps a phone's screen on: the page stops working when it goes off
   function end(kind, data) {
     job.terminate(); job = null;        // this also frees the graphics card's memory
+    awake?.then(lock => lock?.release()); awake = null;
     AC.event(kind, data); AC.event('idle', {});
   }
   async function listen(language) {
     const mine = job = new Worker('listen.js', { type: 'module' }), fail = message => { if (job === mine) end('error', { message }); };
     const stage = name => AC.event('stage', { label: 'Transcribing', stage: name }), words = [];
     mine.onerror = () => fail(CANT_LOAD);
+    if (phone) awake = navigator.wakeLock?.request('screen').catch(() => null);
     stage('Reading the sound');
     // shortcut: the whole file is read into memory, so one over 2 GB fails; read it in parts if that turns up
     let sound;
@@ -164,7 +170,7 @@
         catch (e) { fail(e.message); }
       }
     };
-    mine.postMessage({ sound, language }, [sound.buffer]);
+    mine.postMessage({ sound, language, phone }, [sound.buffer]);
   }
 
   window.pywebview = { api: new Proxy(own, { get: (o, name) => o[name] || ((...args) => ask(name, ...args)) }) };

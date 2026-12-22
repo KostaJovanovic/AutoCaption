@@ -1,14 +1,19 @@
-// Whisper in the browser, on the visitor's graphics card, on a thread of its own. Takes {sound, language}: 16,000 samples a second
-// and a code like "sr" or "auto". Posts {stage}, {download: percent}, {words: [[word, start, end, p]], done: 0..1}, then {language} or {error}.
+// Whisper in the browser, on the visitor's graphics card, on a thread of its own; on a phone a much smaller one, on the processor.
+// Takes {sound, language, phone}: 16,000 samples a second and a code like "sr" or "auto". Posts {stage}, {download: percent},
+// {words: [[word, start, end, p]], done: 0..1}, then {language} or {error}.
 
-const CDN = 'https://cdn.jsdelivr.net/npm/', ORT = 'onnxruntime-web@1.31.0-dev.20260914-8d85527a0/dist/ort-wasm-simd-threaded.asyncify';
+const CDN = 'https://cdn.jsdelivr.net/npm/', ORT = 'onnxruntime-web@1.31.0-dev.20260914-8d85527a0/dist/ort-wasm-simd-threaded';
 // `openssl dgst -sha384 -binary <file> | openssl base64 -A`. The onnxruntime version is the one that this transformers.js asks for.
 const FILES = {
   lib: ['@huggingface/transformers@4.3.2/dist/transformers.min.js', 'xFDNfwR3J/vPYzGjMr1VSM8LHIcA+ii2Ha4x+6WAuISKpT9I0dxgF/mVQW+I0kSd'],
-  mjs: [ORT + '.mjs', 'ik7L7J2uXfXmGuWHh3yOUDPpUslz/dJjcvZgdX5hcItLjxlkEpUF7mpCcATr3Dg8'],
-  wasm: [ORT + '.wasm', 'JuzrCV6BUmTUbsgNhgU94qo0vZ4l3w0VqgQAKPm0La2hXL9kmv8P9pGenfsWJY9c'],
+  mjs: [ORT + '.asyncify.mjs', 'ik7L7J2uXfXmGuWHh3yOUDPpUslz/dJjcvZgdX5hcItLjxlkEpUF7mpCcATr3Dg8'],
+  wasm: [ORT + '.asyncify.wasm', 'JuzrCV6BUmTUbsgNhgU94qo0vZ4l3w0VqgQAKPm0La2hXL9kmv8P9pGenfsWJY9c'],
+  phoneMjs: [ORT + '.mjs', 'rwgdUeIyqfd2lxMuhdqXYPnZiluDqSM5liz/q+ulIt4vYtB52NCoTVWBkm1KFOeN'],         // without WebGPU, which older iPhones can't load
+  phoneWasm: [ORT + '.wasm', 'LrOPe1yNsLVzhsriuQfxO06RWx/XakR0S8uiOMx7HVJP6N/IEaR1EAgJMFeTanif'],
 };
-const MODEL = 'onnx-community/whisper-large-v3-turbo_timestamped', REVISION = 'b3f77bf9a8c4d5ea3415827033d1ffea7955fd9a';
+const MODEL = ['onnx-community/whisper-large-v3-turbo_timestamped', 'b3f77bf9a8c4d5ea3415827033d1ffea7955fd9a'];        // and its revision
+const PHONE_MODEL = ['onnx-community/whisper-base_timestamped', '608c49e61301901684bc36cac8f74b95ff6b5a8e'];
+const BYTES = { q4f16: 564e6, q4: 759e6, q8: 77e6 };
 const RATE = 16000, FRAME = 320;        // samples: 0.02 s. All the lengths below are in frames
 const LONGEST = 1400;       // Whisper hears 30 s at a time
 const PAUSE = 15, BREAK = 150;
@@ -67,6 +72,11 @@ export function missed(talk, [from, to], words) {
   return out;
 }
 
+/** Whether Whisper is stuck: the last of the words it said goes on with three times the same one, two or three. */
+export function stuck(said) {
+  return [1, 2, 3].some(n => said.length > 3 * n && said.slice(-2 * n - 1).every((w, i) => w === said.at(i - 3 * n - 1)));
+}
+
 async function get(name, type) {
   const [path, hash] = FILES[name], r = await fetch(CDN + path, { integrity: 'sha384-' + hash });
   if (!r.ok) throw new Error(`${path}: ${r.status}`);
@@ -74,13 +84,15 @@ async function get(name, type) {
 }
 
 const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
-async function load() {
-  const [lib, mjs, wasm] = await Promise.all([get('lib', 'text/javascript'), get('mjs', 'text/javascript'), get('wasm', 'application/wasm')]);
+async function load(phone) {
+  const [lib, mjs, wasm] = await Promise.all([get('lib', 'text/javascript'), get(phone ? 'phoneMjs' : 'mjs', 'text/javascript'),
+    get(phone ? 'phoneWasm' : 'wasm', 'application/wasm')]);
   const { pipeline, env, Tensor } = await import(lib);
   env.backends.onnx.wasm.wasmPaths = { mjs, wasm };
-  const adapter = await navigator.gpu.requestAdapter(), kind = adapter.features.has('shader-f16') ? 'q4f16' : 'q4';
-  const size = { q4f16: 564e6, q4: 759e6 }[kind], came = {};         // the library's own total counts files that it doesn't load
-  const whisper = await pipeline('automatic-speech-recognition', MODEL, { device: 'webgpu', revision: REVISION,
+  const kind = phone ? 'q8' : (await navigator.gpu.requestAdapter()).features.has('shader-f16') ? 'q4f16' : 'q4';
+  const size = BYTES[kind], came = {};         // the library's own total counts files that it doesn't load
+  const [model, revision] = phone ? PHONE_MODEL : MODEL;
+  const whisper = await pipeline('automatic-speech-recognition', model, { device: phone ? 'wasm' : 'webgpu', revision,
     dtype: { encoder_model: kind, decoder_model_merged: kind },
     progress_callback: p => {
       if (p.status !== 'progress' || !p.file.endsWith('.onnx')) return;
@@ -100,10 +112,12 @@ async function languageOf({ whisper: { processor, model }, Tensor }, sound) {
 async function hear({ whisper }, sound, [from, to], language) {
   const a = Math.max(0, from - 10) * FRAME, z = Math.min(sound.length, (to + 10) * FRAME), end = z / RATE;
   const { chunks } = await whisper(sound.slice(a, z), { return_timestamps: 'word', language, task: 'transcribe' });
-  const words = [];
+  const words = [], said = [];
   for (const { text, timestamp: [s, e] } of chunks) {
     const word = text.trim();
-    if (!word || words.length > 2 && words.slice(-3).every(w => w[0] === word)) continue;        // stuck: the same one over and over
+    if (!word) continue;
+    said.push(word);
+    if (stuck(said)) continue;
     const start = Math.min(end, Math.max(words.at(-1)?.[1] ?? 0, a / RATE, a / RATE + s - LATE));
     const stop = Math.max(start + .05, Math.min(end, start + 1.5, e == null ? Infinity : a / RATE + e - LATE));
     if (words.length && !/^\s/.test(text)) { words.at(-1)[0] += word; words.at(-1)[2] = stop; }       // "30" and "-ak"
@@ -112,12 +126,12 @@ async function hear({ whisper }, sound, [from, to], language) {
   return words.map(([w, s, e, p]) => [w, +s.toFixed(3), +e.toFixed(3), p]);
 }
 
-globalThis.onmessage = async ({ data: { sound, language } }) => {
+globalThis.onmessage = async ({ data: { sound, language, phone } }) => {
   try {
     const heard = loud(sound), todo = pieces(heard);
     if (!todo.length) { postMessage({ language: null }); return; }
     postMessage({ stage: 'Loading the speech model' });
-    const model = await load();
+    const model = await load(phone);
     if (language === 'auto') language = await languageOf(model, sound.slice(todo[0][0] * FRAME, todo[0][0] * FRAME + 30 * RATE));
     postMessage({ stage: 'Listening' });
     for (const piece of todo) {
