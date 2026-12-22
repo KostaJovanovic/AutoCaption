@@ -70,15 +70,17 @@
       else if (S.file.restored) toast('Your earlier changes are back. Ctrl+Z goes to the file as it was.', 8000);
     } else if (f.media && S.file) {
       given = {};
-      setMedia(f.media);
+      await setMedia(f.media);
       setPlaying(false);
       S.file.video = isVideo(); choosePlayer(S.file); loadPlayer(S.file, false);
     }
     note();
   }
-  function setMedia(file) {
+  async function setMedia(file) {
+    let plays = file;
+    if (file && /\.aac$/i.test(file.name)) plays = await import('./aac.js').then(m => m.withIndex(file)).catch(() => file);
     if (address) URL.revokeObjectURL(address);
-    media = file; address = file && URL.createObjectURL(file);
+    media = file; address = plays && URL.createObjectURL(plays);
   }
   // by the name too: browsers call an .ogg video, and don't know every kind of sound file (the endings are those of gui.py)
   const isVideo = () => !!media && !media.type.startsWith('audio/') && !/\.(mp3|wav|m4a|aac|flac|ogg|opus|wma|aiff|amr)$/i.test(media.name);
@@ -102,7 +104,7 @@
     pick_file() { picker.click(); },
     async open(f) {
       const r = await ask('open', f.json);
-      setMedia(f.media || (media?.name === r.media ? media : null));
+      await setMedia(f.media || (media?.name === r.media ? media : null));
       wanted = r.media;
       at('#web-add span').textContent = wanted ? `Add ${wanted}` : 'Add the video or audio';
       return { ...r, path: f, name: `${r.stem}.autocaption.json`, video: isVideo(), tracks: [], playable: true };

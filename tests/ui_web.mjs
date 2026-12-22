@@ -15,6 +15,7 @@ ff("-i", str(DIR / "talk.mp4"), "-t", "3", "-c:v", "prores_ks", "-c:a", "aac", s
 ff("-i", str(DIR / "talk.mp4"), "-t", "3", "-c:v", "mpeg4", "-c:a", "mp3", str(DIR / "talk.avi"))
 ff("-i", str(DIR / "talk.mp4"), "-vn", "-b:a", "24k", str(DIR / "talk.m4a"))
 ff("-i", str(DIR / "talk.mp4"), "-vn", "-c:a", "libvorbis", str(DIR / "talk.ogg"))
+ff("-f", "lavfi", "-i", "aevalsrc='if(lt(t,5),0,0.4*sin(1400*t)+0.1*random(0))':s=48000:d=60", "-b:a", "128k", str(DIR / "talk.aac"))    # silent at first
 t = make(DIR / "talk.mp4", 12)
 t["suggestions"] = [{"id": f"G{i}", **g} for i, g in enumerate(suggest(t), 1)]
 t["next_suggestion"], t["not known"] = 5, {"kept": [1.0, "Šta?"]}
@@ -222,6 +223,8 @@ try {
   await drop('talk.mp4'); await until('player === video && player.readyState >= 2');
   await clearToasts(); await drop(TALK, 'talk.ogg'); await until('player === sound && player.readyState >= 2'); await quiet();
   ok('a Transcript with its sound, of a kind that browsers call video', [(await toasts()).filter(t => t.includes('can’t')), await js(`document.querySelector('#video').checkVisibility()`)], [[], false]);
+  await drop('talk.aac'); await until(`S.file.path.json && document.querySelector('#web-note').textContent === '' && Math.abs(S.dur - 60) < .1 && player.readyState >= 2`);
+  ok('an .aac, which has no length of its own, gets its real one', await js(`[Math.round(player.duration), document.querySelector('#clock').textContent.slice(-5)]`), [60, '01:00']);
   await drop('talk.mp4'); await until('player === video && player.readyState >= 2');
 
   // ---- without the browser's storage
