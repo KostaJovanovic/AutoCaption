@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "autocaption": {
+      "command": "cmd",
+      "args": ["/c", ".\\AutoCaption.cmd", "mcp"]
+    }
+  }
+}

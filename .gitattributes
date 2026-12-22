@@ -1,0 +1,2 @@
+# cmd.exe can miss a label in a file with Unix line ends; this also covers the ZIP that GitHub makes
+*.cmd text eol=crlf

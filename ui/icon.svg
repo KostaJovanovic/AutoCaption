@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- AutoCaption: sound (left) becomes text (right) through the text cursor (middle).
+       Grid: centre 128; every mark is a 12-unit round stroke; both sides sit 22 units from the stem, 56 wide;
+       bars and text lines share a 22-unit pitch. -->
+  <rect x="18" y="18" width="220" height="220" rx="52" fill="#1f2125" stroke="#40444c" stroke-width="4"/>
+  <g fill="none" stroke-width="12" stroke-linecap="round">
+    <path stroke="#7096f8" d="M50 118v20M72 108v40M94 98v60"/>
+    <path stroke="#ffffff" d="M106 76h44M128 76v104M106 180h44"/>
+    <path stroke="#e7e9ec" d="M162 117h44M162 139h26"/>
+  </g>
+</svg>

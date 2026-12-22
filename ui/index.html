@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AutoCaption</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><rect x="3" y="5" width="14" height="14" rx="2"/><path d="M17 10l4-2.5v9L17 14"/></symbol>
+  <symbol id="i-audio" viewBox="0 0 24 24"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/><text x="12" y="15.5" font-size="8" text-anchor="middle" fill="currentColor" stroke="none" font-family="sans-serif" font-weight="700">3</text></symbol>
+  <symbol id="i-fwd" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4h-4"/><text x="12" y="15.5" font-size="8" text-anchor="middle" fill="currentColor" stroke="none" font-family="sans-serif" font-weight="700">3</text></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-eyeoff" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3 3.8M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><circle cx="7" cy="12" r="3" fill="currentColor" stroke="none"/><path d="M13 12h8M17 8l4 4-4 4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-split" viewBox="0 0 24 24"><path d="M4 6h16M4 18h16M12 9v6M9 12h6" /></symbol>
+  <symbol id="i-merge" viewBox="0 0 24 24"><path d="M4 6h16M4 18h16M8 10l4 3 4-3"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-wand" viewBox="0 0 24 24"><path d="M4 20L15 9M14 4v2M19 9h2M17.5 5.5l1.5-1.5M10 5.5L9 4M18.5 13l1.5 1"/><path d="M13 7l4 4"/></symbol>
+  <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 19h14"/></symbol>
+  <symbol id="i-ae" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 16l2.5-8 2.5 8M7.8 13.5h3.4M14 13.5h3.5a1.8 1.8 0 1 0-1.8 2.5c.6 0 1.2-.2 1.6-.6"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></symbol>
+  <symbol id="i-people" viewBox="0 0 24 24"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M3 19c.6-3 2.6-4.5 5-4.5s4.4 1.5 5 4.5M11 19c.6-3 2.6-4.5 5-4.5s4.4 1.5 5 4.5"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="brand"><b>AC</b>AutoCaption</div>
+  <button class="btn quiet" id="b-open" data-tip="Open a video or audio file"><svg class="i"><use href="#i-open"/></svg>Open</button>
+  <span class="fname" id="fname"></span>
+  <span class="grow"></span>
+  <button class="btn" id="b-transcribe" aria-haspopup="dialog" aria-controls="p-tr" data-tip="Transcribe this file" data-key="Ctrl+T"><svg class="i"><use href="#i-mic"/></svg>Transcribe</button>
+  <button class="btn" id="b-tidy" data-tip="Tidy up with the text model" data-key="Ctrl+Shift+T"><svg class="i"><use href="#i-wand"/></svg>Tidy up</button>
+  <button class="btn" id="b-export" aria-haspopup="dialog" aria-controls="p-export" data-tip="Export files" data-key="Ctrl+E"><svg class="i"><use href="#i-export"/></svg>Export</button>
+  <button class="btn" id="b-ae" aria-haspopup="dialog" aria-controls="p-style" data-tip="Caption style and After Effects" data-key="Ctrl+Shift+A"><svg class="i"><use href="#i-ae"/></svg>Captions</button>
+  <span class="sep"></span>
+  <button class="btn quiet icon" id="b-settings" aria-haspopup="dialog" aria-controls="p-set" aria-label="Settings" data-tip="Settings" data-key="Ctrl+,"><svg class="i"><use href="#i-gear"/></svg></button>
+  <div class="winbtns">
+    <button id="w-min" aria-label="Minimise"><svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg></button>
+    <button id="w-max" aria-label="Maximise"><svg viewBox="0 0 10 10"><rect class="one" x=".5" y=".5" width="9" height="9" rx="1"/><path class="two" d="M2.5 2.5V1.5a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-1M.5 3.5a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1z"/></svg></button>
+    <button id="w-close" aria-label="Close"><svg viewBox="0 0 10 10"><path d="M.5.5l9 9M9.5.5l-9 9"/></svg></button>
+  </div>
+</header>
+<!-- Start screen -->
+<section class="start" id="start">
+  <div class="drop" id="drop">
+    <svg class="i big"><use href="#i-file"/></svg>
+    <p>Drop a video or audio file</p>
+    <small>MP4, MOV, MKV, MP3, WAV, M4A and anything else FFmpeg reads</small>
+    <button class="btn primary" style="margin-top:.5rem" id="b-open2" data-tip="Pick a file" data-key="Ctrl+O">Open…</button>
+  </div>
+  <div class="recent">
+    <h3>Recent</h3>
+    <ul id="recent"></ul>
+  </div>
+</section>
+
+<!-- Main: side column + editor -->
+<div class="work" id="work" hidden>
+  <aside class="side">
+    <div>
+      <div class="video" id="video">
+        <video id="player" preload="auto" playsinline></video>
+        <span class="tc" id="tc">00:00.0</span>
+      </div>
+      <div class="seek"><i id="seekfill"></i><input type="range" id="seekbar" min="0" max="1" step="any" value="0" aria-label="Position"></div>
+      <div class="transport">
+        <button class="btn quiet icon" id="t-play" aria-label="Play" data-tip="Play / pause" data-key="Ctrl+Space"><svg class="i"><use href="#i-play"/></svg></button>
+        <button class="btn quiet icon" id="t-back" aria-label="Back 3 seconds" data-tip="Back 3 seconds" data-key="Alt+←"><svg class="i"><use href="#i-back"/></svg></button>
+        <button class="btn quiet icon" id="t-fwd" aria-label="Forward 3 seconds" data-tip="Forward 3 seconds" data-key="Alt+→"><svg class="i"><use href="#i-fwd"/></svg></button>
+        <time id="clock">00:00 / 01:12</time>
+        <span class="grow"></span>
+        <button class="btn quiet icon" id="t-video" aria-label="Hide the video" data-tip="Hide the video" data-key="Ctrl+H"><svg class="i"><use href="#i-eyeoff"/></svg></button>
+      </div>
+      <div class="nowline" id="nowline"></div>
+    </div>
+
+    <section>
+      <div class="sec-head"><h3>Speakers</h3></div>
+      <ul class="speakers" id="speakers"></ul>
+    </section>
+
+    <section id="sugs" hidden>
+      <div class="sec-head">
+        <h3>Suggestions</h3><span class="count" id="sugcount"></span>
+        <button class="btn small quiet" id="s-all" data-tip="Accept every Suggestion" data-key="Ctrl+Shift+Enter">Accept all</button>
+        <button class="btn small quiet" id="s-none" data-tip="Reject every Suggestion" data-key="Ctrl+Shift+Backspace">Reject all</button>
+      </div>
+      <ul class="suggs" id="suggs"></ul>
+    </section>
+  </aside>
+
+  <main class="editor">
+    <div class="progress" id="progress" hidden>
+      <span class="lbl" id="plbl" role="status">Transcribing</span>
+      <canvas id="pcanvas" height="30" role="progressbar" aria-labelledby="plbl" aria-valuemin="0" aria-valuemax="100"></canvas>
+      <span class="pct" id="ppct">0%</span>
+      <span class="left" id="pleft"></span>
+      <button class="btn small" id="pcancel">Stop</button>
+    </div>
+    <div class="etools">
+      <button class="btn quiet icon" id="e-undo" aria-label="Undo" data-tip="Undo" data-key="Ctrl+Z"><svg class="i"><use href="#i-undo"/></svg></button>
+      <button class="btn quiet icon" id="e-redo" aria-label="Redo" data-tip="Redo" data-key="Ctrl+Y"><svg class="i"><use href="#i-redo"/></svg></button>
+      <span class="sep" style="width:1px;height:20px;background:var(--line);margin:0 .3rem"></span>
+      <button class="btn quiet small" id="e-split" data-tip="Split the Line at the cursor" data-key="Enter"><svg class="i"><use href="#i-split"/></svg>Split</button>
+      <button class="btn quiet small" id="e-merge" data-tip="Merge with the Line above" data-key="Backspace at start"><svg class="i"><use href="#i-merge"/></svg>Merge</button>
+      <button class="btn quiet small" id="e-confirm" data-tip="Confirm the Line (clears unsure marks)" data-key="Ctrl+Enter"><svg class="i"><use href="#i-check"/></svg>Confirm</button>
+      <button class="btn quiet small" id="e-script" hidden></button>
+      <span class="give" id="give" hidden><span id="givecount"></span><select id="giveto" aria-labelledby="givecount"></select></span>
+      <span class="grow"></span>
+      <span class="marked" id="markedcount"></span>
+      <button class="btn small" id="e-next" data-tip="Next marked or suggested Line" data-key="F8"><svg class="i"><use href="#i-next"/></svg>Next marked</button>
+    </div>
+    <div class="find" id="find" hidden>
+      <input type="text" id="f-find" placeholder="Find" aria-label="Find" spellcheck="false">
+      <span class="count" id="f-count" role="status"></span>
+      <button class="btn quiet icon small" id="f-prev" data-tip="Previous match" data-key="Shift+Enter" aria-label="Previous match"><svg class="i"><use href="#i-up"/></svg></button>
+      <button class="btn quiet icon small" id="f-next" data-tip="Next match" data-key="Enter" aria-label="Next match"><svg class="i"><use href="#i-down"/></svg></button>
+      <input type="text" id="f-repl" placeholder="Replace with" aria-label="Replace with" spellcheck="false">
+      <button class="btn small" id="f-all">Replace all</button>
+      <button class="btn quiet icon small" id="f-close" data-tip="Close" data-key="Esc" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="lines" id="lines" role="list" aria-label="Lines"></div>
+  </main>
+</div>
+
+<div class="scrim" id="scrim"></div>
+
+<!-- Transcription settings -->
+<aside class="panel" role="dialog" id="p-tr" aria-label="Transcribe">
+  <header><h2>Transcribe</h2><button class="btn quiet icon" data-close aria-label="Close" data-tip="Close" data-key="Esc"><svg class="i"><use href="#i-x"/></svg></button></header>
+  <div class="body">
+    <div class="group">
+      <div class="f"><label for="tr-model">Model</label>
+        <select id="tr-model"></select>
+        <button class="help" data-help="model" aria-label="About Model">?</button></div>
+      <div class="f"><label for="tr-lang">Language</label>
+        <select id="tr-lang"><option value="auto" selected>Auto</option><option value="en">English</option><option value="sr">Serbian</option><option value="hr">Croatian</option><option value="bs">Bosnian</option><option value="sl">Slovenian</option><option value="mk">Macedonian</option><option value="de">German</option><option value="es">Spanish</option><option value="fr">French</option><option value="it">Italian</option><option value="ru">Russian</option></select>
+        <button class="help" data-help="lang" aria-label="About Language">?</button></div>
+      <div class="f" id="tr-trackrow" hidden><label for="tr-track">Sound track</label>
+        <select id="tr-track"></select>
+        <button class="help" data-help="track" aria-label="About Sound track">?</button></div>
+      <div class="f"><label for="tr-spk">Speakers</label>
+        <select id="tr-spk"><option value="auto" selected>Auto</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select>
+        <button class="help" data-help="spk" aria-label="About Speakers">?</button></div>
+      <div class="f"><label for="tr-denoise">Denoise with AI</label>
+        <div><input type="checkbox" class="switch" role="switch" id="tr-denoise"></div>
+        <button class="help" data-help="denoise" aria-label="About Denoise with AI">?</button></div>
+      <div class="f top-align"><label for="tr-hint">Hint</label>
+        <textarea id="tr-hint" placeholder="Names and terms, separated by commas"></textarea>
+        <button class="help" data-help="hint" aria-label="About Hint">?</button></div>
+    </div>
+    <details class="adv">
+      <summary>Advanced</summary>
+      <div class="group">
+        <div class="f"><label>Task</label>
+          <div><span class="seg" data-seg id="a-task" role="group" aria-label="Task"><button aria-pressed="true" data-val="transcribe">Transcribe</button><button aria-pressed="false" data-val="translate">To English</button></span></div>
+          <button class="help" data-help="task" aria-label="About Task">?</button></div>
+        <div class="f"><label for="a-multi">Multilingual</label>
+          <div><input type="checkbox" class="switch" role="switch" id="a-multi"></div>
+          <button class="help" data-help="multi" aria-label="About Multilingual">?</button></div>
+        <div class="f"><label>Clip range</label>
+          <div class="pair"><input type="text" id="a-from" aria-label="Clip start" placeholder="start" class="mono" style="width:5.5rem"><span class="unit">to</span><input type="text" id="a-to" aria-label="Clip end" placeholder="end" class="mono" style="width:5.5rem"></div>
+          <button class="help" data-help="clip" aria-label="About Clip range">?</button></div>
+        <div class="f"><label for="a-compute">Compute type</label>
+          <select id="a-compute"><option selected>float16</option><option>int8_float16</option></select>
+          <button class="help" data-help="compute" aria-label="About Compute type">?</button></div>
+        <div class="f"><label for="a-prev">Use earlier text</label>
+          <div><input type="checkbox" class="switch" role="switch" id="a-prev" checked></div>
+          <button class="help" data-help="prev" aria-label="About Use earlier text">?</button></div>
+        <div class="f"><label for="a-hal">Drop text in silence</label>
+          <div class="pair"><input type="range" id="a-hal" min="0" max="10" step="0.5" value="0"><output>0 s</output></div>
+          <button class="help" data-help="hal" aria-label="About Drop text in silence">?</button></div>
+        <div class="f"><label for="tr-vad">Skip silence</label>
+          <div><input type="checkbox" class="switch" role="switch" id="tr-vad" checked></div>
+          <button class="help" data-help="vad" aria-label="About Skip silence">?</button></div>
+        <div class="f"><label for="a-sil">Shortest silence</label>
+          <div class="pair"><input type="range" id="a-sil" min="100" max="3000" step="100" value="2000"><output>2000 ms</output></div>
+          <button class="help" data-help="sil" aria-label="About Shortest silence">?</button></div>
+        <div class="f"><label for="a-pad">Speech padding</label>
+          <div class="pair"><input type="range" id="a-pad" min="0" max="1000" step="50" value="400"><output>400 ms</output></div>
+          <button class="help" data-help="pad" aria-label="About Speech padding">?</button></div>
+      </div>
+    </details>
+    <div class="f wide earlier" id="tr-earlier" hidden><label for="tr-backups">Earlier transcripts</label>
+      <div class="pair"><select id="tr-backups"></select><button class="btn" id="tr-restore" data-tip="Bring it back in place of the current transcript">Restore</button></div></div>
+  </div>
+  <footer>
+    <label><input type="checkbox" id="tr-tidy">Tidy up when done</label>
+    <span class="grow"></span>
+    <button class="btn primary" id="tr-start" data-tip="Start" data-key="Ctrl+Enter">Transcribe</button>
+  </footer>
+</aside>
+
+<!-- Caption style -->
+<aside class="panel wide" role="dialog" id="p-style" aria-label="Captions">
+  <header><h2>Captions</h2><button class="btn quiet icon" data-close aria-label="Close" data-tip="Close" data-key="Esc"><svg class="i"><use href="#i-x"/></svg></button></header>
+  <div class="preview"><div class="frame" id="frame"><i></i><i></i><canvas id="framecv" hidden></canvas><div class="stage"><div class="capwrap" id="capwrap"><div class="cap" id="cap"></div></div></div></div></div>
+  <div class="body">
+    <div class="stylebar">
+      <select id="st-name" aria-label="Caption style"></select>
+      <button class="btn" id="st-saveas" data-tip="Start a new style from this one. Changes save to the style picked here">New style…</button>
+    </div>
+    <div class="stylebar" id="st-newrow" hidden>
+      <input type="text" id="st-newname" placeholder="Style name" aria-label="Style name">
+      <button class="btn primary" id="st-save">Save</button>
+    </div>
+
+    <div class="group"><h3>Text</h3>
+      <div class="f"><label for="s-font">Font</label>
+        <div class="pair"><select id="s-font" data-v="font"><option selected>Golos Text</option><option>Segoe UI</option><option>Bahnschrift</option><option>Arial</option><option>Verdana</option><option>Impact</option></select>
+        <select id="s-weight" aria-label="Font weight" data-v="weight" style="width:8rem"><option value="Regular">Regular</option><option value="Medium">Medium</option><option value="SemiBold" selected>Semibold</option><option value="Bold">Bold</option><option value="Black">Black</option></select></div><span></span></div>
+      <div class="f"><label for="s-size">Size</label><div class="pair"><input type="range" id="s-size" data-v="size" min="30" max="140" value="64"><output></output></div><span></span></div>
+      <div class="f"><label>Fill</label><div class="colors"><input type="color" data-v="fill" value="#ffffff" aria-label="Fill colour"></div><span></span></div>
+      <div class="f"><label for="s-caps">All caps</label><div><input type="checkbox" class="switch" role="switch" id="s-caps" data-v="caps"></div><span></span></div>
+      <div class="f"><label for="s-lh">Line spacing</label><div class="pair"><input type="range" id="s-lh" data-v="lh" min="0.9" max="1.8" step="0.05" value="1.2"><output></output></div><span></span></div>
+      <div class="f"><label>Alignment</label><div><span class="seg" data-seg data-v="align" role="group" aria-label="Alignment"><button aria-pressed="false" data-val="left">Left</button><button aria-pressed="true" data-val="center">Centre</button><button aria-pressed="false" data-val="right">Right</button></span></div><span></span></div>
+    </div>
+
+    <div class="group"><h3>Outline</h3>
+      <div class="f"><label>Colour</label><div class="colors"><input type="color" data-v="stroke" value="#000000" aria-label="Outline colour"></div><span></span></div>
+      <div class="f"><label for="s-sw">Width</label><div class="pair"><input type="range" id="s-sw" data-v="sw" min="0" max="12" value="0"><output></output></div><span></span></div>
+    </div>
+
+    <div class="group"><h3>Shadow</h3>
+      <div class="f"><label for="s-sh">Shadow</label><div><input type="checkbox" class="switch" role="switch" id="s-sh" data-v="sh" checked></div><span></span></div>
+      <div class="f"><label>Colour</label><div class="colors"><input type="color" data-v="shc" value="#000000" aria-label="Shadow colour"></div><span></span></div>
+      <div class="f"><label for="s-shd">Distance</label><div class="pair"><input type="range" id="s-shd" data-v="shd" min="0" max="20" value="4"><output></output></div><span></span></div>
+      <div class="f"><label for="s-shs">Softness</label><div class="pair"><input type="range" id="s-shs" data-v="shs" min="0" max="30" value="12"><output></output></div><span></span></div>
+    </div>
+
+    <div class="group"><h3>Background box</h3>
+      <div class="f"><label for="s-box">Box</label><div><input type="checkbox" class="switch" role="switch" id="s-box" data-v="box"></div><span></span></div>
+      <div class="f"><label>Colour</label><div class="colors"><input type="color" data-v="boxc" value="#000000" aria-label="Box colour"></div><span></span></div>
+      <div class="f"><label for="s-bo">Opacity</label><div class="pair"><input type="range" id="s-bo" data-v="bo" min="0" max="100" value="70"><output></output></div><span></span></div>
+      <div class="f"><label for="s-bp">Padding</label><div class="pair"><input type="range" id="s-bp" data-v="bp" min="0" max="40" value="14"><output></output></div><span></span></div>
+      <div class="f"><label for="s-br">Corners</label><div class="pair"><input type="range" id="s-br" data-v="br" min="0" max="40" value="10"><output></output></div><span></span></div>
+    </div>
+
+    <div class="group"><h3>Placement</h3>
+      <div class="f"><label>Position</label><div><span class="seg" data-seg data-v="pos" role="group" aria-label="Position"><button aria-pressed="true" data-val="bottom">Bottom</button><button aria-pressed="false" data-val="top">Top</button></span></div><span></span></div>
+      <div class="f"><label for="s-m">From the edge</label><div class="pair"><input type="range" id="s-m" data-v="m" min="0" max="30" value="8"><output></output></div><span></span></div>
+      <div class="f"><label for="s-mw">Max width</label><div class="pair"><input type="range" id="s-mw" data-v="mw" min="30" max="100" value="80"><output></output></div><span></span></div>
+    </div>
+
+    <div class="group"><h3>Motion</h3>
+      <div class="f"><label for="s-in">In</label><select id="s-in" data-v="in"></select><span></span></div>
+      <div class="f"><label for="s-out">Out</label><select id="s-out" data-v="out"></select><span></span></div>
+      <div class="f"><label for="s-dur">While on screen</label><select id="s-dur" data-v="during"></select><span></span></div>
+      <div class="f"><label for="s-len">Length</label><div class="pair"><input type="range" id="s-len" data-v="len" min="0" max="30" value="8"><output></output></div><span></span></div>
+      <div class="f"><label>Easing</label><div><span class="seg" data-seg data-v="ease" role="group" aria-label="Easing"><button aria-pressed="true" data-val="smooth">Smooth</button><button aria-pressed="false" data-val="snappy">Snappy</button><button aria-pressed="false" data-val="bouncy">Bouncy</button></span></div><span></span></div>
+      <div class="f" id="s-hl"><label>Highlight</label><div class="colors"><input type="color" data-v="hl" value="#ffd23f" aria-label="Highlight colour"></div><span></span></div>
+    </div>
+
+    <div class="group"><h3>Speakers</h3>
+      <div class="f"><label for="s-spk">Speaker colours</label><div><input type="checkbox" class="switch" role="switch" id="s-spk" data-v="spk"></div><span></span></div>
+    </div>
+
+    <div class="group"><h3>Cutting</h3>
+      <p class="note">For every video, and for .srt too.</p>
+      <div class="f"><label for="c-chars">Characters per row</label><div class="pair"><input type="range" id="c-chars" min="20" max="60" value="42"><output>42</output></div><button class="help" data-help="chars" aria-label="About Characters per row">?</button></div>
+      <div class="f"><label>Rows</label><div><span class="seg" data-seg id="c-rows" role="group" aria-label="Rows"><button aria-pressed="false" data-val="1">1</button><button aria-pressed="true" data-val="2">2</button></span></div><button class="help" data-help="rows" aria-label="About Rows">?</button></div>
+      <div class="f"><label for="c-max">Longest on screen</label><div class="pair"><input type="range" id="c-max" min="2" max="10" step="0.5" value="6"><output>6 s</output></div><button class="help" data-help="max" aria-label="About Longest on screen">?</button></div>
+      <div class="f"><label for="c-min">Shortest on screen</label><div class="pair"><input type="range" id="c-min" min="0.5" max="3" step="0.1" value="1"><output>1 s</output></div><button class="help" data-help="min" aria-label="About Shortest on screen">?</button></div>
+    </div>
+  </div>
+  <footer>
+    <span class="note">Updates as you edit.</span>
+    <span class="grow"></span>
+    <button class="btn" id="st-ae" data-tip="Open this video's project in After Effects and add the captions to its layer">Add in After Effects</button>
+  </footer>
+</aside>
+
+<!-- Export -->
+<aside class="panel" role="dialog" id="p-export" aria-label="Export">
+  <header><h2>Export</h2><button class="btn quiet icon" data-close aria-label="Close" data-tip="Close" data-key="Esc"><svg class="i"><use href="#i-x"/></svg></button></header>
+  <div class="body">
+    <ul class="outs" id="outs"></ul>
+    <p class="note">Saved next to the video. Files that already exist are replaced.</p>
+  </div>
+  <footer><span class="grow"></span><button class="btn primary" id="ex-go" data-tip="Write the ticked files" data-key="Ctrl+Enter">Export</button></footer>
+</aside>
+
+<!-- Settings -->
+<aside class="panel" role="dialog" id="p-set" aria-label="Settings">
+  <header><h2>Settings</h2><button class="btn quiet icon" data-close aria-label="Close" data-tip="Close" data-key="Esc"><svg class="i"><use href="#i-x"/></svg></button></header>
+  <div class="body">
+    <div class="group"><h3>App</h3>
+      <div class="f"><label>Theme</label><div><span class="seg" data-seg id="set-theme" role="group" aria-label="Theme"><button data-val="auto">Auto</button><button data-val="light">Light</button><button data-val="dark">Dark</button></span></div><span></span></div>
+      <div class="f"><label>Cache</label><div class="pair"><span class="mono" id="set-cache"></span><button class="btn small" id="set-clear" aria-label="Clear the cache">Clear</button></div><span></span></div>
+    </div>
+    <div class="group"><h3>Models</h3>
+      <div class="path-row"><input type="text" id="set-models" aria-label="Models folder"><button class="btn" id="set-models-browse" aria-label="Browse for the models folder">Browse…</button></div>
+      <p class="note" id="set-found"></p>
+      <div class="f wide"><label for="set-tidy">Tidy-up model</label><select id="set-tidy"></select></div>
+      <div><button class="btn small" id="set-add">Add a text model (.gguf)…</button></div>
+    </div>
+    <div class="group"><h3>Runtimes</h3>
+      <div class="f wide" data-run="whisper_python"><label for="set-wpy">Whisper Python</label><input type="text" class="mono" id="set-wpy"></div>
+      <div class="f wide" data-run="diarize_python"><label for="set-dpy">Speaker Python</label><input type="text" class="mono" id="set-dpy"></div>
+      <div class="f wide" data-run="pyannote"><label for="set-pya">Speaker model</label><input type="text" class="mono" id="set-pya"></div>
+      <div class="f wide" data-run="llama_server"><label for="set-llama">llama-server</label><input type="text" class="mono" id="set-llama"></div>
+      <div class="f wide" data-run="ffmpeg"><label>FFmpeg</label><span class="mono"></span></div>
+    </div>
+    <div class="group"><h3>AI access</h3>
+      <div class="f"><label>MCP address</label><div><button class="btn small" id="set-mcp-copy" aria-label="Copy the MCP address" data-tip="Copy, then give it to any AI on this PC">Copy</button></div><button class="help" data-help="mcp" aria-label="About AI access">?</button>
+        <span class="mono" id="set-mcp"></span></div>
+    </div>
+    <div class="group"><h3>Video editors</h3>
+      <div class="f"><label>After Effects</label><div><button class="btn small" id="set-ae">Add panel to After Effects</button></div><button class="help" data-help="aepanel" aria-label="About the After Effects panel">?</button></div>
+    </div>
+  </div>
+</aside>
+
+<div class="tip" id="tip" role="tooltip"></div>
+<div id="help" popover role="status"></div>
+<div class="menu" id="menu" popover role="menu"></div>
+<div class="toasts" id="toasts" role="status" aria-atomic="false"></div>
+<!-- Takes what is typed while the Lines are being changed (app.js, change()) -->
+<textarea id="held" aria-label="Line" spellcheck="false" hidden></textarea>
+
+<script src="bars.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
