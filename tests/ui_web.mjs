@@ -1,5 +1,5 @@
 // The website (web/) in headless Edge, from the files to the download, with real drops, clicks and keys. The repository is
-// served as GitHub Pages does it, and Pyodide comes from its CDN, so this needs the internet. Screenshots go to
+// served as plain files, as Cloudflare does it, and Pyodide comes from its CDN, so this needs the internet. Screenshots go to
 // cache/headless/new. Run: node tests/ui_web.mjs
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

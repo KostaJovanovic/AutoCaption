@@ -99,8 +99,9 @@ CUDA 12. Nothing else there has a version limit.
 - The window is frameless with a custom title bar (`_sizing_frame` subclasses its window procedure through ctypes) and
   runs WebView2 with `--disable-gpu`, so the card stays free for the models.
 
-**The website (`web/`)** is the same page (`ui/`), for correcting a finished Transcript in a browser. GitHub Pages serves the
-repo as it is, with no build step (`.nojekyll` is needed for that). `web.js` stands in for pywebview's bridge, `python.js`
+**The website (`web/`)** is the same page (`ui/`), for correcting a finished Transcript in a browser. Cloudflare
+takes it from the GitHub repo after each push (`wrangler.jsonc`), with no build step. Only the files that `.assetsignore` lets
+through go online, so a new file the website loads must be added there. `web.js` stands in for pywebview's bridge, `python.js`
 runs Pyodide in a worker and keeps the changes in IndexedDB, and `bridge.py` runs the real `transcript.py`, `captions.py`,
 `export.py` and `view.py` with a stand-in for `config`: those four may import only what a browser's Python has.
 `web/index.html` replaces exact strings of `ui/index.html` (its `app.css`, `bars.js` and `app.js` tags), and `app.js` knows

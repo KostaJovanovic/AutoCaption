@@ -78,7 +78,7 @@ the mouse rests on a button. If you transcribe a file again, the Transcribe pane
 ### Let someone else correct a transcript
 
 They don't need the app. Send them `video.autocaption.json`, the video and this link:
-<https://kostajovanovic.github.io/AutoCaption/web/>. They drop both files on the page, correct the text and send back the file
+<https://autocaption.valjdakosta.com>. They drop both files on the page, correct the text and send back the file
 that **Download transcript** gives them. Nothing is uploaded: the files stay in their browser. Put that file over the old one next
 to the video and open the video in AutoCaption; the captions for After Effects follow.
 

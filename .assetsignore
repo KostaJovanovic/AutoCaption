@@ -1,0 +1,14 @@
+# What goes online with the website: nothing but this
+*
+!/_redirects
+!/web/
+!/web/*
+!/ui/
+!/ui/*
+!/autocaption/
+!/autocaption/__init__.py
+!/autocaption/config.py
+!/autocaption/transcript.py
+!/autocaption/captions.py
+!/autocaption/export.py
+!/autocaption/view.py

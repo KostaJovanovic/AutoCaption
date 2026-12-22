@@ -1,0 +1,8 @@
+// The website (web/) on Cloudflare Workers: static files only, no build step. Cloudflare deploys it after each push to master.
+// .assetsignore names the few files that go online; _redirects sends / to /web/.
+{
+  "name": "autocaption",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "." },
+  "routes": [{ "pattern": "autocaption.valjdakosta.com", "custom_domain": true }]
+}
