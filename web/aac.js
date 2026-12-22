@@ -18,7 +18,10 @@ export async function withIndex(file) {
     i = next;
   }
   const profile = (kind >> 14) + 1, rate = kind >> 10 & 15, channels = kind >> 6 & 7;
-  if (!at.length || !RATES[rate] || !channels) return file;
+  if (at.length < 2 || !RATES[rate] || !channels) return file;
+  // a recording cut out of a stream can begin with half a frame, and Chrome then plays nothing: the second one, 0.02 s, twice
+  // shortcut: a damaged frame further on still stops Chrome there, test-decode with WebCodecs if that turns up
+  at[0] = at[1]; sizes[0] = sizes[1];
   const start = index(at, sizes, profile, rate, channels, 0).length;      // the index is as long whatever the places in it are
   return new Blob([index(at, sizes, profile, rate, channels, start), file], { type: 'audio/mp4' });
 }

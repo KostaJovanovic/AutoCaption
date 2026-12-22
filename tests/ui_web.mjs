@@ -16,6 +16,10 @@ ff("-i", str(DIR / "talk.mp4"), "-t", "3", "-c:v", "mpeg4", "-c:a", "mp3", str(D
 ff("-i", str(DIR / "talk.mp4"), "-vn", "-b:a", "24k", str(DIR / "talk.m4a"))
 ff("-i", str(DIR / "talk.mp4"), "-vn", "-c:a", "libvorbis", str(DIR / "talk.ogg"))
 ff("-f", "lavfi", "-i", "aevalsrc='if(lt(t,5),0,0.4*sin(1400*t)+0.1*random(0))':s=48000:d=60", "-b:a", "128k", str(DIR / "talk.aac"))    # silent at first
+b = bytearray((DIR / "talk.aac").read_bytes())
+size = (b[3] & 3) << 11 | b[4] << 3 | b[5] >> 5
+b[7:size] = b"\xff" * (size - 7)            # and its first frame is damaged
+(DIR / "talk.aac").write_bytes(b)
 t = make(DIR / "talk.mp4", 12)
 t["suggestions"] = [{"id": f"G{i}", **g} for i, g in enumerate(suggest(t), 1)]
 t["next_suggestion"], t["not known"] = 5, {"kept": [1.0, "Šta?"]}
