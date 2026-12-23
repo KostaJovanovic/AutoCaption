@@ -113,7 +113,7 @@ class Cli(unittest.TestCase):
         out = io.StringIO()
         with redirect_stdout(out), self.assertRaises(SystemExit):
             cli.parser().parse_args(["--version"])
-        self.assertEqual(out.getvalue().strip(), "AutoCaption 1.0.0")
+        self.assertEqual(out.getvalue().strip(), "AutoCaption 1.1.0")
 
     def test_open(self):
         req = self.media.with_name("open.txt")
