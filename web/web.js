@@ -17,12 +17,24 @@
   at('#b-export').insertAdjacentHTML('beforebegin', '<a class="btn" id="b-app" href="https://github.com/KostaJovanovic/AutoCaption/releases/latest/download/AutoCaption-Setup.exe" target="_blank" rel="noopener" data-tip="AutoCaption for Windows: also tells speakers apart and makes captions for After Effects">Download the full app</a>');
   at('#b-export').insertAdjacentHTML('afterend', '<button class="btn primary" id="b-save" data-tip="Download the corrected transcript" data-key="Ctrl+S" disabled><svg class="i"><use href="#i-export"/></svg>Download transcript</button>');
   at('#video').insertAdjacentHTML('beforebegin', '<div id="web-add" hidden><button class="btn"><span></span></button></div>');
-  // of what can be set for transcribing, only the language: first, so that the keyboard starts there
-  at('#p-tr .group').prepend(at('#tr-lang').parentElement);
+  // of what can be set for transcribing, only the language: first, so that the keyboard starts there. On a PC the model comes before it
+  const language = at('#tr-lang').parentElement;
+  at('#p-tr .group').prepend(language);
   const phone = matchMedia('(pointer: coarse)').matches;        // or a tablet: too little memory for the big speech model
   at('#p-tr .body').insertAdjacentHTML('beforeend', phone
     ? '<p class="note" id="web-warn">On a phone it uses a much smaller speech model, which is bad at languages other than English. For those, use this page on a PC.</p><p class="note">The first time, it downloads the model (about 80 MB). Keep the page open while it works.</p>'
-    : '<p class="note">It runs on this computer’s graphics card. The first time, it downloads the speech model (about 600 MB). It doesn’t tell speakers apart; the full app does.</p>');
+    : '<p class="note"><span id="web-size"></span> It doesn’t tell speakers apart; the full app does.</p>');
+  let model = 'phone';
+  if (!phone) {
+    language.insertAdjacentHTML('beforebegin', '<div class="f"><label for="web-model">Speech model</label><select id="web-model"><option value="english">Small, only English</option><option value="large">Large, all languages</option></select></div>');
+    const pick = () => {
+      model = at('#web-model').value;
+      language.hidden = model === 'english';
+      at('#web-size').textContent = model === 'english' ? 'The first time, it downloads the speech model (about 80 MB).'
+        : 'The first time, it downloads the speech model (about 600 MB). It runs on this computer’s graphics card.';
+    };
+    at('#web-model').addEventListener('change', pick); pick();
+  }
   const picker = document.createElement('input');
   picker.type = 'file'; picker.multiple = true; picker.hidden = true;
   document.body.append(picker);
@@ -124,9 +136,9 @@
     },
     play_url() { at('#web-add').hidden = !!media; return address; },
     async transcribe({ language }) {
-      const adapter = !phone && await navigator.gpu?.requestAdapter().catch(() => null);
-      if (!phone && (!adapter || adapter.info?.isFallbackAdapter)) throw new Error('Transcribing needs a graphics card that this browser can use (WebGPU). Try Chrome or Edge on a PC, or download the full app.');
-      listen(language);
+      const adapter = model === 'large' && await navigator.gpu?.requestAdapter().catch(() => null);
+      if (model === 'large' && (!adapter || adapter.info?.isFallbackAdapter)) throw new Error('The large speech model needs a graphics card that this browser can use (WebGPU). Try Chrome or Edge, or download the full app.');
+      listen(model === 'english' ? 'en' : language);
     },
     async cancel() { if (job) end('stopped', { view: S.view, note: 'Nothing was changed.' }); },
     async export(kinds) {
@@ -170,7 +182,7 @@
         catch (e) { fail(e.message); }
       }
     };
-    mine.postMessage({ sound, language, phone }, [sound.buffer]);
+    mine.postMessage({ sound, language, model }, [sound.buffer]);
   }
 
   window.pywebview = { api: new Proxy(own, { get: (o, name) => o[name] || ((...args) => ask(name, ...args)) }) };

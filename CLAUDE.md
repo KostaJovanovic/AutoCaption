@@ -109,8 +109,8 @@ through go online, so a new file the website loads must be added there. `web.js`
 runs Pyodide in a worker and keeps the changes in IndexedDB, and `bridge.py` runs the real `transcript.py`, `captions.py`,
 `export.py` and `view.py` with a stand-in for `config`: those four may import only what a browser's Python has.
 `web/index.html` replaces exact strings of `ui/index.html` (its `app.css`, `bars.js` and `app.js` tags), and `app.js` knows
-the website by `WEB`. A new Pyodide version needs new hashes in `python.js`. `listen.js` runs Whisper with Transformers.js on
-WebGPU (on phones a small one, on the processor), in a worker that ends with the job: it cuts the sound in pauses and listens again where loud sound got no words. A new
+the website by `WEB`. A new Pyodide version needs new hashes in `python.js`. `listen.js` runs Whisper with Transformers.js: a small
+one on the processor (English on a PC, any language on a phone), or on a PC a large one on WebGPU, in a worker that ends with the job: it cuts the sound in pauses and listens again where loud sound got no words. A new
 Transformers.js needs new hashes there, with the onnxruntime version it asks for. The page tests replace it with a stand-in.
 
 **Models (`models.py`):** Setup installs no models. The page's Models panel (`offers()`, `get()`) downloads them straight from Hugging

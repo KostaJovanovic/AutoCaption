@@ -100,7 +100,7 @@ const COUNT = `
   Object.defineProperty(navigator, 'gpu', { configurable: true, value: { requestAdapter: async () => window.noGpu ? null : { info: {} } } });
   window.Worker = class extends Worker {
     constructor(...a) {
-      if (a[0] === 'listen.js') return window.listener = { got: null, ended: false, postMessage(m) { this.got = [m.sound.length, m.language, m.phone]; }, terminate() { this.ended = true; } };
+      if (a[0] === 'listen.js') return window.listener = { got: null, ended: false, postMessage(m) { this.got = [m.sound.length, m.language, m.model]; }, terminate() { this.ended = true; } };
       super(...a); this.addEventListener('message', e => { if (e.data.id) busy--; }); }
     postMessage(m) { busy++; super.postMessage(m); }
   };`;
@@ -214,7 +214,7 @@ try {
   await caretIn('L1'); await type(' More.'); await sleep(100);
   await ed.go(); await wait(LOADED); ok('typed since the download: the browser asks', ed.asked(), 1);
   await drop('talk.mp4'); await until(`document.querySelector('#p-tr.open')`); await sleep(350); await shot('web-video-only');
-  ok('a video alone can be transcribed', await js(`[S.file.name, S.view, document.activeElement.id, [...document.querySelectorAll('#p-tr .f, #p-tr summary, #p-tr footer label')].filter(e => e.checkVisibility()).map(e => e.querySelector('label').textContent)]`), ['talk.mp4', null, 'tr-lang', ['Language']]);
+  ok('a video alone can be transcribed', await js(`[S.file.name, S.view, document.activeElement.id, [...document.querySelectorAll('#p-tr .f, #p-tr summary, #p-tr footer label')].filter(e => e.checkVisibility()).map(e => e.querySelector('label').textContent)]`), ['talk.mp4', null, 'web-model', ['Speech model']]);
   await key('Escape'); ed.picks(TALK); await key('o', 'c'); await opened(TALK); await until('player.readyState >= 2');
   ok('then the Transcript, with what was typed last', [(await texts())[0].endsWith(' More.'), await js('player.videoWidth')], [true, 640]);
   const mine = join(media, TALK); writeFileSync(join(media, 'talk.autocaption (1).json'), file);
@@ -243,14 +243,20 @@ try {
   await drop('talk.mp4'); await until('player === video && player.readyState >= 2');
 
   // ---- transcribing
-  const start = async () => { if (!await js(`!!document.querySelector('#p-tr.open')`)) await click('#b-transcribe'); await until(`document.querySelector('#p-tr.open')`); await sleep(350); await click('#tr-start'); };
+  const panelOpen = async () => { if (!await js(`!!document.querySelector('#p-tr.open')`)) await click('#b-transcribe'); await until(`document.querySelector('#p-tr.open')`); await sleep(350); };
+  const start = async () => { await panelOpen(); await click('#tr-start'); };
   const says = d => js(`listener.onmessage({ data: ${JSON.stringify(d)} })`), idle = () => until(`S.phase === 'idle'`);
   await clearToasts(); await drop('fresh.mp4'); await until(`S.file.name === 'fresh.mp4' && document.querySelector('#p-tr.open')`);
   ok('a video with another name is a new file', await js('[S.view, player.videoWidth >= 0]'), [null, true]);
-  await js('window.noGpu = true'); await start(); await until('document.querySelector(".toast")'); await idle();
-  ok('without a graphics card', await toasts(), ['Transcribing needs a graphics card that this browser can use (WebGPU). Try Chrome or Edge on a PC, or download the full app.']);
-  await js('window.noGpu = false'); await clearToasts(); await start(); await until('window.listener?.got');
-  ok('the whole sound of the video, 16,000 a second', await js('[Math.round(listener.got[0] / 16000), ...listener.got.slice(1)]'), [60, 'auto', false]);
+  const panel = () => js(`[document.querySelector('#tr-lang').checkVisibility(), document.querySelector('#web-size').textContent.match(/\\d+ MB/)[0], document.activeElement.id]`);
+  await sleep(350); await shot('web-small'); ok('the small speech model first, which has no language to pick', await panel(), [false, '80 MB', 'web-model']);
+  await js('window.noGpu = true'); await start(); await until('window.listener?.got'); ok('it works without a graphics card', await js('listener.got.slice(1)'), ['en', 'english']);
+  await click('#pcancel'); await idle(); await clearToasts(); await panelOpen(); await js(`document.querySelector('#web-model').focus()`); for (const k of ['ArrowDown', 'ArrowDown', 'Enter']) { await key(k); await sleep(200); } await shot('web-large');
+  ok('the large one', await panel(), [true, '600 MB', 'web-model']);
+  await start(); await until('document.querySelector(".toast")'); await idle();
+  ok('without a graphics card', await toasts(), ['The large speech model needs a graphics card that this browser can use (WebGPU). Try Chrome or Edge, or download the full app.']);
+  await js('window.noGpu = false'); await clearToasts(); await start(); await until('!listener.ended && listener.got');
+  ok('the whole sound of the video, 16,000 a second', await js('[Math.round(listener.got[0] / 16000), ...listener.got.slice(1)]'), [60, 'auto', 'large']);
   await says({ stage: 'Loading the speech model' }); await says({ download: 43 }); ok('it says what it waits for', await js(`document.querySelector('#plbl').textContent`), 'Loading the speech model, 43%');
   await says({ stage: 'Listening' }); await says({ words: [['Добар', 1, 1.4, null], ['дан.', 1.5, 2, null]], done: .5 }); await shot('web-transcribing');
   ok('the words show while it listens', [await texts(), await disabled('#b-save')], [['Добар дан.'], true]);
@@ -286,7 +292,7 @@ try {
   const touch = async on => { await ed.cdp('Emulation.setTouchEmulationEnabled', { enabled: on }); await ed.cdp('Emulation.setDeviceMetricsOverride', { width: on ? 390 : 1360, height: on ? 780 : 880, deviceScaleFactor: 1, mobile: on }); };
   await touch(true); await ed.go(); await wait(LOADED); await js('window.noGpu = true'); ed.picks('talk.mp4'); await click('#b-open2'); await until(`document.querySelector('#p-tr.open')`); await sleep(350); await shot('web-phone');
   ok('it warns about other languages', await js(`document.querySelector('#web-warn').checkVisibility() && document.querySelector('#web-warn').textContent`), 'On a phone it uses a much smaller speech model, which is bad at languages other than English. For those, use this page on a PC.');
-  await click('#tr-start'); await until('window.listener?.got'); ok('it works without a graphics card', await js('[listener.got[2], S.phase]'), [true, 'tr']); await shot('web-phone-working');
+  await click('#tr-start'); await until('window.listener?.got'); ok('it works without a graphics card', await js(`[listener.got[2], S.phase, document.querySelector('#web-model')]`), ['phone', 'tr', null]); await shot('web-phone-working');
   await click('#pcancel'); await idle(); await touch(false); await ed.go(); await wait(LOADED);
 
   // ---- 3,000 Lines

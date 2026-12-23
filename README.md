@@ -108,13 +108,17 @@ to the video and open the video in AutoCaption; the captions for After Effects f
 
 ### Transcribe without the app
 
-The same page also makes simple transcripts: drop a video or audio file alone and press **Transcribe**. A smaller speech model
-(Whisper large-v3-turbo, about 600 MB, downloaded the first time and kept by the browser) runs on the graphics card of that PC,
-so nothing is uploaded here either. It needs a browser with WebGPU, such as Chrome or Edge. It doesn't tell the speakers apart, doesn't
-mark the words it is unsure of, and has no Tidy-up. A file can't be over 2 GB: save its sound as an `.mp3` first.
+The same page also makes simple transcripts: drop a video or audio file alone and press **Transcribe**. The speech model
+runs on that PC, so nothing is uploaded here either. The browser downloads it the first time and keeps it:
 
-On a phone or tablet it uses a much smaller model (Whisper base, about 80 MB) on the processor. That one is bad at languages other
-than English.
+- **Small, only English** (Whisper base.en, about 80 MB) is the usual one. It runs on the processor.
+- **Large, all languages** (Whisper large-v3-turbo, about 600 MB) is more accurate. It needs a graphics card and a browser with WebGPU,
+  such as Chrome or Edge.
+
+It doesn't tell the speakers apart, doesn't mark the words it is unsure of, and has no Tidy-up. A file can't be over 2 GB: save its
+sound as an `.mp3` first.
+
+On a phone or tablet there is only a small model (Whisper base, about 80 MB), which is bad at languages other than English.
 
 ## After Effects
 
@@ -186,7 +190,8 @@ It comes without the programs and models below. The app and Setup download them 
 loads [Pyodide](https://github.com/pyodide/pyodide), MPL 2.0, and for transcribing
 [Transformers.js](https://github.com/huggingface/transformers.js), Apache 2.0, ONNX Runtime, MIT, and
 [Whisper large-v3-turbo](https://huggingface.co/onnx-community/whisper-large-v3-turbo_timestamped), MIT, or
-[Whisper base](https://huggingface.co/onnx-community/whisper-base_timestamped), Apache 2.0.)
+Whisper [base](https://huggingface.co/onnx-community/whisper-base_timestamped) and
+[base.en](https://huggingface.co/onnx-community/whisper-base.en_timestamped), Apache 2.0.)
 
 | What | Licence or terms |
 |---|---|

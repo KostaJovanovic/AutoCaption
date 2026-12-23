@@ -7,8 +7,8 @@
 .top #b-save.btn, .top #b-app.btn { padding: 0 0.8rem; font-size: 14px; gap: 0.45rem; }
 #b-app { color: inherit; text-decoration: none; }
 .drop #web-note { min-height: 1.45em; font-size: 14px; font-weight: 400; overflow-wrap: anywhere; }
-/* transcribing here has no other choice than the language */
-#p-tr :is(.f:not(:has(#tr-lang)), .adv, footer label) { display: none; }
+/* transcribing here has no other choices than the model and the language */
+#p-tr :is(.f:not(:has(#tr-lang, #web-model)), .f[hidden], .adv, footer label) { display: none; }
 #web-warn { color: var(--ink); font-size: 14px; font-weight: 600; margin-bottom: 0.6rem; }
 #web-add { aspect-ratio: 16 / 9; border-radius: 10px; background: var(--sunken); display: grid; place-items: center; padding: 1rem; }
 #web-add .btn { max-width: 100%; }
