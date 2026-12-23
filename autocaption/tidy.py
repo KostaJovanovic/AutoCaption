@@ -9,7 +9,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from . import captions as C, config, transcript as T
+from . import captions as C, config, models, transcript as T
 from .config import Problem
 
 CHUNK = 40              # Lines per request for the wording pass
@@ -74,7 +74,8 @@ class Server:
         if not exe.exists():
             raise Problem(f"llama-server not found: {exe}. It comes with a Tidy-up model downloaded in Settings → Models, or "
                           "set it in Settings → Runtimes.")
-        need = int(self.prof.get("vram_gb", model.stat().st_size / 2**30 + 1.5) * 1024)
+        measured = next((m["vram"] for m in models.MODELS if m["key"] == model.name), None)
+        need = int((self.prof.get("vram_gb") or measured or model.stat().st_size / 2**30 + 1.5) * 1024)
         _, warn = config.gpu(need, force)
         if warn:
             on_event("note", warn)
@@ -141,6 +142,7 @@ def fix_suggestions(t, answer, chunk):
     for f in (answer or {}).get("fixes", []):
         line = lines.get(f.get("id"))
         new = " ".join(str(f.get("text", "")).split())
+        new = re.sub(r"^(L\d+ ?)?\[S\d+\]: ?", "", new)     # some models give the id and speaker back with the text
         if line and new and new != T.text(line):
             made.append(dict(kind="text", line=line["id"], base=T.text(line), text=new))
     return made
@@ -150,6 +152,8 @@ def speaker_suggestions(t, answer):
     made, counts = [], {"female": 0, "male": 0}
     for sp in (answer or {}).get("speakers", []):
         sid, name, gender = sp.get("id"), (sp.get("name") or "").strip() or None, sp.get("gender")
+        if name and name.lower() == "unknown":      # what the prompt says only for the gender
+            name = None
         if sid not in t["speakers"] or (not name and gender not in counts):
             continue
         current = t["speakers"][sid]

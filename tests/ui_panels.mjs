@@ -158,8 +158,8 @@ try {
   await rpc('save_settings', { models: media + '/no models' }); await ed.reload(); await load('other.mp4');
   ok('no speech model: the panel offers one', await js(`document.querySelector('#tr-start').textContent`), 'Get a speech model…'); await shot('panel-tr-none');
   await click('#tr-start'); await until(`document.querySelector('#p-models').classList.contains('open')`); await sleep(500);
-  ok('what there is, for this card', [await js(`document.querySelector('#m-card').textContent`), await row('whisper-large-v3'), await row('gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf')],
-    ['For this PC’s card: NVIDIA GeForce RTX 4070, 12 GB', [await js(`document.querySelector('[data-m="whisper-large-v3"] small').textContent`), 'Download'], [await js(`document.querySelector('[data-m^="gemma-4-26B"] small').textContent`), 'Needs a 16 GB card']]);
+  ok('what there is, for this card', [await js(`document.querySelector('#m-card').textContent`), await row('whisper-large-v3'), await row('Qwen3.8-27B-GSQ-RCO-IQ3_S.gguf')],
+    ['For this PC’s card: NVIDIA GeForce RTX 4070, 12 GB', [await js(`document.querySelector('[data-m="whisper-large-v3"] small').textContent`), 'Download'], [await js(`document.querySelector('[data-m^="Qwen3.8-27B"] small').textContent`), 'Needs a 16 GB card']]);
   ok('one is recommended of each kind', await shown('#p-models b span'), ['Recommended', 'Recommended']);
   ok('the programs come along', await shown('[data-programs]'), ['The first one also brings the programs that run it, 2.2 GB.', 'The first one also brings the programs that run it, 700 MB.']);
   ok('the keyboard starts at the first one', await js(`document.activeElement.closest('[data-m]').dataset.m`), 'whisper-large-v3');

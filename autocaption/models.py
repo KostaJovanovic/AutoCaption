@@ -39,12 +39,12 @@ def _whisper(key, title, size, about, repo, vocabulary="vocabulary.json", more=(
                 files=["config.json", *more, "tokenizer.json", vocabulary, "model.bin"])
 
 
-def _text(key, title, size, about, repo, card):
-    return dict(key=key, kind="text", title=title, size=size, about=about, repo=repo, files=[key], card=card)
+def _text(key, title, size, about, repo, card, vram):
+    return dict(key=key, kind="text", title=title, size=size, about=about, repo=repo, files=[key], card=card, vram=vram)
 
 
 # size: GB to download. card: the GB of card memory from which it fits next to Windows; the first text model that fits is
-# the one to recommend. A speech model's key is its folder, a text model's its file.
+# the one to recommend. vram: what it takes there, measured. A speech model's key is its folder, a text model's its file.
 MODELS = [
     _whisper("whisper-large-v3", "Whisper large-v3", 3.09, "The most accurate, about 100 languages.",
              "Systran/faster-whisper-large-v3"),
@@ -54,9 +54,10 @@ MODELS = [
              "Sagicc/faster-whisper-large-v3-sr"),
     dict(key="pyannote-community-1", kind="speaker", title="pyannote community-1", size=0.033,
          about="Tells the speakers apart. Without it, every Line is Speaker 1.", repo=SPEAKER_REPO, files=SPEAKER_FILES),
-    _text("gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf", "Gemma 4 26B", 14.25, "", "unsloth/gemma-4-26B-A4B-it-qat-GGUF", 16),
-    _text("gemma-4-12B-it-qat-UD-Q4_K_XL.gguf", "Gemma 4 12B", 6.72, "", "unsloth/gemma-4-12B-it-qat-GGUF", 10),
-    _text("gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf", "Gemma 4 E4B", 4.22, "", "unsloth/gemma-4-E4B-it-qat-GGUF", 7),
+    _text("Qwen3.8-27B-GSQ-RCO-IQ3_S.gguf", "Qwen3.8 27B", 11.77, "The best corrections. Takes 14 GB of the card’s memory.",
+          "ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF", 16, 14),
+    _text("gemma-4-12B-it-qat-UD-Q4_K_XL.gguf", "Gemma 4 12B", 6.72, "Corrects fewer misheard words.", "unsloth/gemma-4-12B-it-qat-GGUF", 10, 8),
+    _text("gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf", "Gemma 4 E4B", 4.22, "Mostly punctuation and capital letters.", "unsloth/gemma-4-E4B-it-qat-GGUF", 7, 5.5),
     dict(key="uvr", kind="denoise", title="Kim_Vocal_2", size=0.067, about="Takes out noise and music (Denoise with AI)."),
 ]
 # what runs each kind: its setting, and the packages that show the environment is whole
@@ -389,7 +390,8 @@ def _programs(s, kind, cuda, tell):
              f"https://download.pytorch.org/whl/{'cu130' if cuda == 13 else 'cu126'}"], ["install", "pyannote.audio", "av"]], tell)
     else:
         _environment(s, "whisper_python", [
-            ["install", "faster-whisper", "audio-separator", ONNX],
+            # PyAV 19 took out an argument that faster-whisper 1.2.1 gives av.open(), and then nothing can be transcribed
+            ["install", "faster-whisper", "av<19", "audio-separator", ONNX],
             # faster-whisper also brings the processor-only onnxruntime, which writes over the same files
             ["uninstall", "-y", "onnxruntime"], ["install", "--force-reinstall", "--no-deps", ONNX]], tell)
 

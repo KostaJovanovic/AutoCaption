@@ -229,6 +229,14 @@ class TidyParsing(unittest.TestCase):
                                                   {"id": "L1", "text": "hi marko."}]}, chunk)
         self.assertEqual([g["text"] for g in made], ["Hi, Marko."])
 
+    def test_the_id_and_speaker_given_back_are_not_text(self):
+        t = transcript((0, "hi marko.", 0), (1, "zdravo", 3))
+        made = tidy.fix_suggestions(t, {"fixes": [{"id": "L1", "text": "L1 [S1]: Hi, Marko."}, {"id": "L2", "text": "[S2]: zdravo"}]},
+                                    t["lines"])
+        self.assertEqual([g["text"] for g in made], ["Hi, Marko."])
+        made = tidy.speaker_suggestions(t, {"speakers": [{"id": "S1", "name": "Unknown", "gender": "unknown", "quote": ""}]})
+        self.assertEqual(made, [])
+
     def test_gender_fallback_names(self):
         t = transcript((0, "a", 0), (1, "b", 3))
         made = tidy.speaker_suggestions(t, {"speakers": [

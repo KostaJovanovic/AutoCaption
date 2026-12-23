@@ -16,7 +16,7 @@ Everything runs on the system Python (3.12 or newer, here `py -3.14`) from the a
 - **Set `AUTOCAPTION_DATA` to a temporary folder whenever you run app code yourself.** Without it you read, migrate and
   write the user's real settings. The tests do this on their own.
 - Unit tests: `py -3.14 -m unittest tests.test_core tests.test_jobs tests.test_mcp tests.test_cli tests.test_window
-  tests.test_panels tests.test_setup`, and `node tests/ae_build.js` for the After Effects panel. For a single test, use for
+  tests.test_panels tests.test_setup tests.test_models`, and `node tests/ae_build.js` for the After Effects panel. For a single test, use for
   example `py -3.14 -m unittest tests.test_core.Script`. Plain `discover` doesn't work: `tests/` isn't a package.
 - Compile check: `py -3.14 -m py_compile autocaption/*.py autocaption/workers/*.py`.
 - JS syntax check: `node -e "new Function(require('fs').readFileSync('ui/app.js','utf8'))"`. `node --check` rejects `.jsx`.
@@ -52,6 +52,7 @@ Everything runs on the system Python (3.12 or newer, here `py -3.14`) from the a
 - `media.py`: FFmpeg and the cache;
 - `panels.py`: installing and driving the After Effects panel;
 - `config.py`: folders, settings, log, locks, helper programs, the GPU check, and the `Problem` exception;
+- `models.py`: the models to download in the app, with the programs that run them;
 - `doctor.py` and `setup.py`: what the app needs, checked and installed.
 
 A `Problem` carries a message meant for the user: the CLI prints it, the window shows it and MCP returns it as a tool
@@ -69,7 +70,7 @@ error. `Problem.force` means the job may be tried again with `force`; each front
   built panel. It is `cache/` in the app folder (ignored by git), or `%LOCALAPPDATA%\AutoCaption\cache` when that can't
   be written.
 - The models are in `settings["models"]`, by default `models/` in the app folder. `config.runtime()` knows the layout,
-  and `setup.py` builds it.
+  and `models.py` builds it.
 
 **Writing files.** The window, the CLI and MCP can run at the same time:
 - Every read-change-write of a Transcript, the settings or the Caption styles goes inside `config.edit_lock()`, which
@@ -89,12 +90,14 @@ Start every helper program with `config.spawn()`. It puts it in a Windows Job Ob
 killed, and in `config.CHILDREN`, so Cancel (`config.stop_children()`) finds it. `config.gpu()` refuses a job when the
 card is short of memory, unless `force` is set. The processor does the work only with `force`.
 
-`onnxruntime-gpu` stays below 1.27 in `setup.py`: newer ones need CUDA 13, and CTranslate2 in the same environment needs
-CUDA 12. Nothing else there has a version limit.
+`onnxruntime-gpu` stays below 1.27 in `models.py`: newer ones need CUDA 13, and CTranslate2 in the same environment needs
+CUDA 12. `av` stays below 19 there: with 19, faster-whisper 1.2.1 can't read any file. Nothing else has a version limit, so before a
+release try a real download and a transcription with it.
 
 **The window:**
 - `gui.Api` is the pywebview JS bridge; Python pushes events to the page through `AC.event(kind, data)` in `app.js`.
-- Jobs run on threads through `_job()`, one at a time (`_busy`); an export has a thread of its own.
+- Jobs run on threads through `_job()`, one at a time (`_busy`); an export has a thread of its own, and so has downloading
+  models (`_gets`, one after the other).
 - `_watch` and `_sync()` pick up Transcript changes made outside the window (CLI, MCP) and clear undo.
 - There is one window per user: a later start gives its file to the open one through a named pipe (`_only_window`).
 - The window is frameless with a custom title bar (`_sizing_frame` subclasses its window procedure through ctypes) and
@@ -109,6 +112,11 @@ runs Pyodide in a worker and keeps the changes in IndexedDB, and `bridge.py` run
 the website by `WEB`. A new Pyodide version needs new hashes in `python.js`. `listen.js` runs Whisper with Transformers.js on
 WebGPU (on phones a small one, on the processor), in a worker that ends with the job: it cuts the sound in pauses and listens again where loud sound got no words. A new
 Transformers.js needs new hashes there, with the onnxruntime version it asks for. The page tests replace it with a stand-in.
+
+**Models (`models.py`):** Setup installs no models. The page's Models panel (`offers()`, `get()`) downloads them straight from Hugging
+Face, checks each file's checksum, and makes the environments with uv or `py -3.12`. `unfinished.txt` in an environment means that its
+packages weren't all installed. Without the speaker model a transcription still works, with every Line Speaker 1. To test real
+downloads, use a models folder in `cache/`, and point `TEMP`, `PIP_CACHE_DIR` and `UV_CACHE_DIR` there too.
 
 **The setup exe (`installer/Setup.cs`)** only unpacks the app and runs its `setup.cmd --yes` hidden. All setup logic is in
 `setup.py`, and with `--yes` nothing in it may wait for an answer.
